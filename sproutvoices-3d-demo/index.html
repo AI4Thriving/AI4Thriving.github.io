@@ -23,7 +23,26 @@
   #stage { position: fixed; inset: 0; }
   #bgVideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
     opacity: 0; transition: opacity .4s ease; pointer-events: none; }
-  body.cam-bg #bgVideo { opacity: 0.55; }
+  body.cam-bg #bgVideo { opacity: 1; }
+  body.cam-bg .legend span, body.cam-bg .hint { color: #3d4a3f; }
+  body.cam-bg .brand p { color: #3d4a3f; }
+  #finger { position: fixed; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.95); box-shadow: 0 0 0 1.5px rgba(47,125,58,.55), 0 0 14px rgba(255,255,255,.6);
+    background: rgba(143,224,138,.22); pointer-events: none; opacity: 0; transition: opacity .18s, width .12s, height .12s, margin .12s, background .12s;
+    z-index: 4; will-change: transform; }
+  #finger.on { opacity: 1; }
+  #finger.pinch { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: rgba(215,38,61,.35); box-shadow: 0 0 0 1.5px rgba(215,38,61,.6), 0 0 14px rgba(255,255,255,.6); }
+  #finger.hover { background: rgba(255,214,90,.38); }
+  #finger::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; }
+  .stats { display: flex; gap: 6px; }
+  .stat { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .stat small { font-weight: 500; color: var(--muted); }
+  .stat.bump { animation: bump .45s ease; }
+  @keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); } }
+  .fly { position: fixed; left: 0; top: 0; font-size: 26px; pointer-events: none; z-index: 6; will-change: transform, opacity; filter: drop-shadow(0 2px 3px rgba(0,0,0,.15)); }
+  #camBtn { min-height: 44px; padding: 11px 18px; font-size: 15px; }
+  #camBtn.live { background: #1f2a22; color: #fff; border-color: #1f2a22; }
   #bgWash { position: fixed; inset: 0; background: var(--bg); opacity: 0; transition: opacity .4s; pointer-events: none; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 
@@ -77,7 +96,9 @@
     .brand h1 { font-size: 18px; }
     .top { flex-direction: column; align-items: flex-start; gap: 8px; }
     .preview { top: calc(env(safe-area-inset-top) + 118px); width: 112px; }
-    button { padding: 10px 14px; font-size: 13.5px; }
+    button { padding: 10px 13px; font-size: 13.5px; }
+    #camBtn { padding: 11px 16px; font-size: 14.5px; }
+    .controls { gap: 6px; }
   }
   @media (min-width: 900px) { .preview { width: 180px; } }
 </style>
@@ -92,9 +113,15 @@
   <div class="brand">
     <span class="eyebrow">SproutVoices · 3D demo</span>
     <h1>Strawberry in your hands</h1>
-    <p id="subtitle">Drag to spin · pinch or scroll to zoom</p>
+    <p id="subtitle">Tap a berry to pick · tap a dry leaf to tidy</p>
   </div>
-  <div class="pill" id="status"><span class="dot"></span><span id="statusText">Touch mode</span></div>
+  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+    <div class="pill" id="status"><span class="dot"></span><span id="statusText">Touch mode</span></div>
+    <div class="stats">
+      <div class="stat" id="basket" aria-label="Harvest basket">🍓 <span id="basketCount">0 / 5</span></div>
+      <div class="stat" id="cleanStat" aria-label="Cleaned leaves">🍃 <span id="cleanCount">0 / 3</span> <small>tidied</small></div>
+    </div>
+  </div>
 </div>
 
 <div class="preview" id="preview">
@@ -105,19 +132,20 @@
 
 <div class="bottom">
   <div class="legend" id="legend">
-    <span><b>Pinch</b> to spin</span>
-    <span><b>Two hands</b> to zoom</span>
-    <span><b>Open palm</b> to water</span>
+    <span><b>Tap</b> a berry to pick</span>
+    <span><b>Tap</b> a dry leaf to tidy</span>
+    <span><b>Drag</b> to spin</span>
   </div>
   <div class="controls">
-    <button class="primary" id="camBtn" type="button">📷 Camera</button>
+    <button class="primary" id="camBtn" type="button">📷 Turn On Camera</button>
     <button id="waterBtn" type="button">💧 Water</button>
-    <button id="bgBtn" type="button" hidden>🪞 Mirror view</button>
-    <button id="resetBtn" type="button" aria-label="Reset view">↺</button>
+    <button id="bgBtn" type="button" hidden>Solid BG</button>
+    <button id="regrowBtn" type="button">🌱 Regrow</button>
   </div>
-  <div class="hint" id="hint">No camera needed to start. Turn on the camera to use your hands in mid-air.</div>
+  <div class="hint" id="hint">Tap a ripe berry to pick it, tap a yellow leaf to tidy it. Turn on the camera to use your hands.</div>
 </div>
 
+<div id="finger" aria-hidden="true"></div>
 <div class="toast" id="toast"></div>
 <div id="loader">Growing the strawberry…</div>
 
@@ -460,6 +488,7 @@ function makeBerry(scale = 1, ripe = true) {
   g.add(cal);
   g.scale.setScalar(scale);
   g.userData.baseScale = scale;
+  g.userData.ripe = ripe;
   berries.push(g);
   return g;
 }
@@ -570,6 +599,64 @@ function addBud(yaw, reach, height) {
 addBud(3.0, 0.5, 1.3);
 addBud(1.3, 0.7, 1.05);
 
+// --- Phase 2: ripe berries are pickable; 3 dry leaves to tidy ---
+const ripeBerries = berries.filter((b) => b.userData.ripe);
+ripeBerries.forEach((b, i) => {
+  b.userData.kind = "berry"; b.userData.idx = i; b.userData.picked = false; b.userData.anim = null;
+  b.userData.home = { pos: b.position.clone(), rot: b.rotation.clone() };
+  b.traverse((o) => { if (o.isMesh) o.userData.owner = b; });
+});
+
+const dryLeafMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 });
+function dryLeafletGeometry(len, wid) {
+  const geo = leafletGeometry(len, wid, 8);
+  const col = geo.attributes.color;
+  const tip = new THREE.Color(0xa8702c), midc = new THREE.Color(0xdcb64a), basec = new THREE.Color(0xd2b85a);
+  for (let i = 0; i < col.count; i++) {
+    const t = geo.attributes.uv.getY(i);
+    const c = new THREE.Color(col.getX(i), col.getY(i), col.getZ(i));
+    const dry = basec.clone().lerp(midc, Math.min(1, t * 1.6)).lerp(tip, Math.pow(t, 2.2) * 0.9);
+    c.copy(dry);
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  return geo;
+}
+const dryStemMat = new THREE.MeshStandardMaterial({ color: 0xa08a45, roughness: 0.85 });
+const dryLeaves = [];
+function addDryLeaf(yaw, len) {
+  const grp = new THREE.Group();          // pivot at the crown, spring sway applied here
+  const inner = new THREE.Group();        // fall-away animation applied here
+  grp.add(inner);
+  // old petiole lying across the soil and drooping over the rim
+  const p0 = new THREE.Vector3(0, 0.0, 0);
+  const p1 = new THREE.Vector3(0, 0.10, 0.42);
+  const p2 = new THREE.Vector3(0, -0.02, 0.80);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 12, 0.013, 5, false), dryStemMat);
+  stem.castShadow = true;
+  inner.add(stem);
+  const head = new THREE.Group();
+  head.position.copy(p2);
+  inner.add(head);
+  const mk = (l, w) => { const g = new THREE.Group(); const m = new THREE.Mesh(dryLeafletGeometry(l, w), dryLeafMat); m.castShadow = true; m.receiveShadow = true; g.add(m); return g; };
+  // leaflets hang down the outside of the pot
+  const mid = mk(len, len * 0.42); mid.rotation.x = 2.55; head.add(mid);
+  for (const sd of [-1, 1]) {
+    const side = mk(len * 0.78, len * 0.36);
+    side.rotation.x = 2.35; side.rotation.z = sd * 0.8;
+    head.add(side);
+  }
+  grp.rotation.order = "YXZ";
+  grp.rotation.y = yaw;
+  grp.userData = { kind: "dry", phase: rand() * Math.PI * 2, pruned: false, anim: null, inner, head };
+  inner.traverse((o) => { if (o.isMesh) o.userData.owner = grp; });
+  dryLeaves.push(grp);
+  crown.add(grp);
+  return grp;
+}
+addDryLeaf(0.95, 0.50);
+addDryLeaf(1.95, 0.46);
+addDryLeaf(6.05, 0.52);
+
 /* ------------------------------------------------------------------ */
 /* Water droplets + sparkles                                           */
 /* ------------------------------------------------------------------ */
@@ -673,7 +760,317 @@ function toast(msg, ms = 2600) {
 }
 
 $("waterBtn").addEventListener("click", () => { water(3); setStatus("Watering…", "water"); setTimeout(() => { if (!camOn) setStatus("Touch mode"); }, 3000); });
-$("resetBtn").addEventListener("click", () => { frameCamera(); plantRoot.rotation.set(0, 0, 0); plantRoot.scale.setScalar(1); userScale = 1; });
+function resetView() { frameCamera(); plantRoot.rotation.set(0, 0, 0); plantRoot.scale.setScalar(1); userScale = 1; }
+
+
+/* ------------------------------------------------------------------ */
+/* Phase 2: tactile plant care (sway, pick berries, tidy dry leaves)   */
+/* ------------------------------------------------------------------ */
+scene.background = null;
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const fingerEl = $("finger");
+
+// spring state for every swayable part
+const swayables = [...leaves, ...dryLeaves, ...berries];
+for (const o of swayables) { o.userData.sway = 0; o.userData.swayV = 0; o.userData.baseRotZ = o.rotation.z; }
+for (const b of berries) b.userData.baseRotZ = b.rotation.z;
+
+let pickedCount = 0, tidiedCount = 0;
+function bump(el) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+function updateCounters() {
+  $("basketCount").textContent = pickedCount + " / " + ripeBerries.length;
+  $("cleanCount").textContent = tidiedCount + " / " + dryLeaves.length;
+}
+updateCounters();
+
+// Map a normalized camera-image point to screen pixels, accounting for object-fit: cover + mirroring.
+function videoToScreen(nx, ny, mirror = true) {
+  const vw = camVideo.videoWidth || 640, vh = camVideo.videoHeight || 480;
+  const W = window.innerWidth, H = window.innerHeight;
+  const s = Math.max(W / vw, H / vh);
+  const dw = vw * s, dh = vh * s;
+  const x = mirror ? 1 - nx : nx;
+  return { x: (W - dw) / 2 + x * dw, y: (H - dh) / 2 + ny * dh };
+}
+const tmpV = new THREE.Vector3();
+function worldToScreen(obj, out = {}) {
+  obj.getWorldPosition(tmpV);
+  tmpV.project(camera);
+  out.x = (tmpV.x * 0.5 + 0.5) * window.innerWidth;
+  out.y = (-tmpV.y * 0.5 + 0.5) * window.innerHeight;
+  out.z = tmpV.z;
+  return out;
+}
+function centerOf(o) {
+  if (o.userData.kind === "berry") { o.getWorldPosition(tmpV); tmpV.y += 0.0; return tmpV.clone(); }
+  if (o.userData.kind === "dry") { const p = new THREE.Vector3(); o.userData.head.getWorldPosition(p); return p; }
+  return o.getWorldPosition(new THREE.Vector3());
+}
+function screenOf(o) {
+  const p = centerOf(o); p.project(camera);
+  return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight };
+}
+
+function isAvailable(o) {
+  if (!o || !o.visible) return false;
+  if (o.userData.kind === "berry") return !o.userData.picked;
+  if (o.userData.kind === "dry") return !o.userData.pruned;
+  return true;
+}
+
+// What is under a screen point? Raycast first, then a forgiving radius around berry / dry-leaf centers.
+function hitTest(x, y, radiusPx = 34) {
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(plantRoot.children, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o && !o.userData.owner && o !== plantRoot) o = o.parent;
+    const owner = h.object.userData.owner || (o && o.userData.owner);
+    if (owner && (owner.userData.kind === "berry" || owner.userData.kind === "dry") && isAvailable(owner)) return owner;
+  }
+  let best = null, bestD = radiusPx;
+  for (const o of [...ripeBerries, ...dryLeaves]) {
+    if (!isAvailable(o)) continue;
+    const p = screenOf(o);
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) { bestD = d; best = o; }
+  }
+  if (best) return best;
+  // any leaf under the ray counts as a "touch" for sway
+  for (const h of hits) {
+    let o = h.object;
+    while (o) { if (leaves.includes(o)) return o; o = o.parent; }
+  }
+  return null;
+}
+
+function kick(o, amount = 0.9, dir = 1) {
+  if (!o) return;
+  o.userData.swayV = (o.userData.swayV || 0) + amount * dir;
+}
+
+// gentle brush: sway whatever is near the pointer / fingertip
+let lastBrush = null;
+function brushAt(x, y, strength = 1) {
+  let touched = null, bestD = 46;
+  for (const o of swayables) {
+    if (!o.visible) continue;
+    if (o.userData.kind === "berry" && o.userData.picked) continue;
+    if (o.userData.kind === "dry" && o.userData.pruned) continue;
+    const p = screenOf(o);
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) { bestD = d; touched = o; }
+  }
+  if (touched) {
+    const speed = lastBrush ? Math.min(1.6, Math.hypot(x - lastBrush.x, y - lastBrush.y) / 14) : 0.4;
+    const dir = lastBrush && x < lastBrush.x ? -1 : 1;
+    if (touched !== lastBrush?.obj || speed > 0.25) kick(touched, (0.25 + speed) * strength * (touched.userData.kind === "berry" ? 0.7 : 1), dir);
+  }
+  lastBrush = { x, y, obj: touched };
+  return touched;
+}
+
+// sparkle burst at a world position (plant-local sparkles follow rotation, so convert)
+const invRot = new THREE.Matrix4();
+function burstAt(worldPos, n = 14) {
+  plantRoot.updateMatrixWorld();
+  const local = worldPos.clone();
+  plantRoot.worldToLocal(local);
+  for (let k = 0; k < n; k++) {
+    const i = sparkState.findIndex((s) => s.life <= 0);
+    if (i < 0) return;
+    const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2;
+    const sp = 0.5 + Math.random() * 0.7;
+    sparkState[i] = { life: 1, x: local.x, y: local.y, z: local.z,
+      v: new THREE.Vector3(Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp + 0.3, Math.sin(a) * Math.cos(e) * sp) };
+  }
+}
+
+function flyTo(from, targetEl, emoji) {
+  const to = targetEl.getBoundingClientRect();
+  const el = document.createElement("div");
+  el.className = "fly"; el.textContent = emoji;
+  document.body.appendChild(el);
+  const tx = to.left + to.width / 2, ty = to.top + to.height / 2;
+  const t0 = performance.now(), dur = 720;
+  function step(now) {
+    const u = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - u, 3);
+    const x = from.x + (tx - from.x) * e;
+    const y = from.y + (ty - from.y) * e - Math.sin(u * Math.PI) * 70;
+    const sc = u < 0.25 ? 0.6 + u * 3.2 : 1.4 - (u - 0.25) * 1.1;
+    el.style.transform = "translate(" + (x - 13) + "px," + (y - 13) + "px) scale(" + sc + ") rotate(" + (u * 40) + "deg)";
+    el.style.opacity = String(u > 0.85 ? (1 - u) / 0.15 : 1);
+    if (u < 1) requestAnimationFrame(step);
+    else { el.remove(); bump(targetEl); }
+  }
+  requestAnimationFrame(step);
+}
+
+function pickBerry(b) {
+  if (!b || b.userData.kind !== "berry" || b.userData.picked) return false;
+  b.userData.picked = true;
+  b.userData.anim = { kind: "pick", t: 0 };
+  const wp = centerOf(b);
+  burstAt(wp, 16);
+  flyTo(screenOf(b), $("basket"), "🍓");
+  pickedCount++;
+  updateCounters();
+  if (pickedCount === ripeBerries.length) toast("All 5 strawberries picked! 🍓 Tap Regrow to grow them back.", 2800);
+  return true;
+}
+function pruneLeaf(lf) {
+  if (!lf || lf.userData.kind !== "dry" || lf.userData.pruned) return false;
+  lf.userData.pruned = true;
+  lf.userData.anim = { kind: "fall", t: 0, dir: Math.random() < 0.5 ? -1 : 1 };
+  tidiedCount++;
+  updateCounters();
+  bump($("cleanStat"));
+  if (tidiedCount === dryLeaves.length) {
+    toast("All tidied up! The plant looks fresh and bright. 🍃", 2600);
+    freshBoost = 1;
+  }
+  return true;
+}
+let freshBoost = 0;
+
+function activate(o) {
+  if (!o) return false;
+  if (o.userData.kind === "berry") return pickBerry(o);
+  if (o.userData.kind === "dry") return pruneLeaf(o);
+  kick(o, 1.2);
+  return false;
+}
+
+function regrow() {
+  for (const b of ripeBerries) {
+    if (b.userData.picked || b.userData.anim) {
+      b.userData.picked = false;
+      b.visible = true;
+      b.position.copy(b.userData.home.pos);
+      b.rotation.copy(b.userData.home.rot);
+      b.userData.anim = { kind: "grow", t: -b.userData.idx * 0.08 };
+    }
+  }
+  for (const lf of dryLeaves) {
+    if (lf.userData.pruned || lf.userData.anim) {
+      lf.userData.pruned = false;
+      lf.visible = true;
+      lf.userData.inner.position.set(0, 0, 0);
+      lf.userData.inner.rotation.set(0, 0, 0);
+      lf.userData.anim = { kind: "grow", t: -0.1 };
+    }
+  }
+  pickedCount = 0; tidiedCount = 0; freshBoost = 0;
+  updateCounters();
+  resetView();
+}
+$("regrowBtn").addEventListener("click", regrow);
+
+// --- pointer / touch: tap to pick or tidy, drag on empty space still orbits, brushing sways ---
+let ptrDown = null, activePointers = 0;
+canvas.addEventListener("pointerdown", (e) => {
+  activePointers++;
+  ptrDown = { x: e.clientX, y: e.clientY, t: performance.now(), multi: activePointers > 1, id: e.pointerId };
+  if (activePointers > 1 && ptrDown) ptrDown.multi = true;
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (camOn) return;
+  if (e.pointerType === "touch" && !ptrDown) return;
+  brushAt(e.clientX, e.clientY, 0.8);
+  if (ptrDown && Math.hypot(e.clientX - ptrDown.x, e.clientY - ptrDown.y) > 9) ptrDown.moved = true;
+});
+canvas.addEventListener("pointerup", (e) => {
+  activePointers = Math.max(0, activePointers - 1);
+  if (!ptrDown || ptrDown.id !== e.pointerId) return;
+  const moved = ptrDown.moved || Math.hypot(e.clientX - ptrDown.x, e.clientY - ptrDown.y) > 9;
+  const quick = performance.now() - ptrDown.t < 600;
+  if (!moved && quick && !ptrDown.multi) {
+    const o = hitTest(e.clientX, e.clientY);
+    if (o) activate(o);
+  }
+  ptrDown = null;
+});
+canvas.addEventListener("pointercancel", () => { activePointers = Math.max(0, activePointers - 1); ptrDown = null; });
+canvas.addEventListener("pointerleave", () => { lastBrush = null; });
+
+// --- fingertip cursor ---
+let fingerShown = false;
+function showFinger(x, y, mode) {
+  fingerEl.style.transform = "translate(" + x + "px," + y + "px)";
+  fingerEl.classList.add("on");
+  fingerEl.classList.toggle("pinch", mode === "pinch");
+  fingerEl.classList.toggle("hover", mode === "hover");
+  fingerShown = true;
+}
+function hideFinger() { fingerEl.classList.remove("on", "pinch", "hover"); fingerShown = false; lastBrush = null; }
+
+// smooth cursor
+const fingerPos = { x: 0, y: 0, tx: 0, ty: 0, init: false };
+function updateFinger(dt) {
+  if (!fingerShown) { fingerPos.init = false; return; }
+  if (!fingerPos.init) { fingerPos.x = fingerPos.tx; fingerPos.y = fingerPos.ty; fingerPos.init = true; }
+  const k = Math.min(1, dt * 22);
+  fingerPos.x += (fingerPos.tx - fingerPos.x) * k;
+  fingerPos.y += (fingerPos.ty - fingerPos.y) * k;
+  fingerEl.style.transform = "translate(" + fingerPos.x + "px," + fingerPos.y + "px)";
+}
+
+// spring integration + pick/prune/regrow animations
+function updateCare(dt, t) {
+  for (const o of swayables) {
+    const u = o.userData;
+    const k = 42, c = 5.2;
+    u.swayV += (-k * u.sway - c * u.swayV) * dt;
+    u.sway += u.swayV * dt;
+    u.sway = THREE.MathUtils.clamp(u.sway, -0.5, 0.5);
+  }
+  const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  for (const b of ripeBerries) {
+    const a = b.userData.anim;
+    if (!a) continue;
+    a.t += dt;
+    if (a.kind === "pick") {
+      const u = a.t;
+      if (u < 0.16) { b.scale.setScalar(b.userData.baseScale * (1 + u * 2.2)); b.position.y = b.userData.home.pos.y + u * 0.4; }
+      else {
+        const v = Math.min(1, (u - 0.16) / 0.42);
+        b.scale.setScalar(b.userData.baseScale * Math.max(0.001, 1.35 * (1 - v)));
+        b.position.y = b.userData.home.pos.y + 0.064 + v * 0.55;
+        b.rotation.y = b.userData.home.rot.y + v * 3;
+      }
+      if (u >= 0.58) { b.visible = false; b.userData.anim = null; b.scale.setScalar(b.userData.baseScale); }
+    } else if (a.kind === "grow") {
+      if (a.t < 0) { b.scale.setScalar(0.001); continue; }
+      const v = Math.min(1, a.t / 0.55);
+      b.scale.setScalar(b.userData.baseScale * Math.max(0.001, easeOutBack(v)));
+      if (v >= 1) { b.userData.anim = null; b.scale.setScalar(b.userData.baseScale); }
+    }
+  }
+  for (const lf of dryLeaves) {
+    const a = lf.userData.anim, inner = lf.userData.inner;
+    if (!a) continue;
+    a.t += dt;
+    if (a.kind === "fall") {
+      const v = Math.min(1, a.t / 0.95);
+      inner.position.y = -v * v * 1.6;
+      inner.position.x = a.dir * v * 0.25;
+      inner.rotation.z = a.dir * v * 1.4;
+      inner.rotation.x = v * 0.8;
+      const sc = v > 0.7 ? Math.max(0.001, 1 - (v - 0.7) / 0.3) : 1;
+      inner.scale.setScalar(sc);
+      if (v >= 1) { lf.visible = false; lf.userData.anim = null; }
+    } else if (a.kind === "grow") {
+      if (a.t < 0) { inner.scale.setScalar(0.001); continue; }
+      const v = Math.min(1, a.t / 0.6);
+      inner.scale.setScalar(Math.max(0.001, easeOutBack(v)));
+      if (v >= 1) { lf.userData.anim = null; inner.scale.setScalar(1); }
+    }
+  }
+  freshBoost = Math.max(0, freshBoost - dt * 0.25);
+}
 
 /* ------------------------------------------------------------------ */
 /* Hand tracking (MediaPipe Tasks Vision, loaded on demand)             */
@@ -710,15 +1107,18 @@ async function startCamera() {
     await loadLandmarker();
     camOn = true;
     $("preview").classList.add("on");
-    btn.textContent = "📷 Camera on"; btn.classList.remove("primary"); btn.classList.add("on");
+    btn.textContent = "📷 Camera On"; btn.classList.remove("primary"); btn.classList.add("live");
+    // Phase 2: go straight to the full-screen mirrored live camera so the plant sits in front of the real hand
+    setBackdrop(true);
     $("bgBtn").hidden = false;
-    $("subtitle").textContent = "Pinch to spin · two hands to zoom · open palm to water";
-    $("hint").textContent = "Hold your hand up so the camera can see it.";
+    $("subtitle").textContent = "Pinch a berry to pick · pinch a dry leaf to tidy";
+    $("legend").innerHTML = "<span><b>Pinch</b> a berry to pick</span><span><b>Pinch</b> a dry leaf to tidy</span><span><b>Open palm</b> to water</span>";
+    $("hint").textContent = "Prop the phone up and hold your hand where the camera can see it, next to the plant.";
     setStatus("Show your hand");
   } catch (err) {
     console.warn("Camera start failed:", err);
     stopStream();
-    btn.textContent = "📷 Camera"; btn.classList.add("primary");
+    btn.textContent = "📷 Turn On Camera"; btn.classList.add("primary");
     setStatus("Touch mode");
     const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
     toast(denied ? "Camera permission was not granted. You can still drag, pinch and water by touch." : "Couldn't start hand tracking (" + (err && err.message ? err.message : "unknown error") + "). Touch controls still work.", 4200);
@@ -733,18 +1133,28 @@ function stopCamera() {
   $("preview").classList.remove("on");
   document.body.classList.remove("cam-bg");
   const btn = $("camBtn");
-  btn.textContent = "📷 Camera"; btn.classList.add("primary"); btn.classList.remove("on");
-  $("bgBtn").hidden = true; $("bgBtn").classList.remove("on");
-  $("subtitle").textContent = "Drag to spin · pinch or scroll to zoom";
-  $("hint").textContent = "No camera needed to start. Turn on the camera to use your hands in mid-air.";
+  btn.textContent = "📷 Turn On Camera"; btn.classList.add("primary"); btn.classList.remove("live");
+  $("bgBtn").hidden = true;
+  setBackdrop(false);
+  hideFinger();
+  $("subtitle").textContent = "Tap a berry to pick · tap a dry leaf to tidy";
+  $("legend").innerHTML = "<span><b>Tap</b> a berry to pick</span><span><b>Tap</b> a dry leaf to tidy</span><span><b>Drag</b> to spin</span>";
+  $("hint").textContent = "Tap a ripe berry to pick it, tap a yellow leaf to tidy it. Turn on the camera to use your hands.";
   setStatus("Touch mode");
   resetGestureState();
 }
 $("camBtn").addEventListener("click", () => { camOn ? stopCamera() : startCamera(); });
-$("bgBtn").addEventListener("click", () => {
-  const on = document.body.classList.toggle("cam-bg");
-  $("bgBtn").classList.toggle("on", on);
-});
+let liveBackdrop = false;
+function setBackdrop(live) {
+  liveBackdrop = !!live && camOn;
+  document.body.classList.toggle("cam-bg", liveBackdrop);
+  // corner preview only when the solid background is showing
+  $("preview").classList.toggle("on", camOn && !liveBackdrop);
+  const b = $("bgBtn");
+  b.textContent = liveBackdrop ? "Solid BG" : "Live Camera";
+  b.classList.toggle("on", !liveBackdrop);
+}
+$("bgBtn").addEventListener("click", () => setBackdrop(!liveBackdrop));
 
 const HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function drawLandmarks(hands) {
@@ -777,14 +1187,26 @@ function analyzeHand(lm) {
   const cy = (lm[0].y + lm[5].y + lm[17].y) / 3;
   const indexCurled = d2(lm[8], lm[0]) < d2(lm[6], lm[0]) * 1.02;
   return { size, pinchRatio, extendedCount, indexCurled, open: extendedCount >= 4 && pinchRatio > 0.55, cx, cy,
-    pinchX: 1 - (lm[4].x + lm[8].x) / 2, pinchY: (lm[4].y + lm[8].y) / 2 };
+    pinchX: 1 - (lm[4].x + lm[8].x) / 2, pinchY: (lm[4].y + lm[8].y) / 2,
+    tipX: lm[8].x, tipY: lm[8].y };
 }
 
 let pinchActive = false, pinchLast = null;
 let twoHandActive = false, twoHandStartDist = 0, twoHandStartScale = 1;
 let userScale = 1;
 let openPalmTime = 0;
-function resetGestureState() { pinchActive = false; pinchLast = null; twoHandActive = false; openPalmTime = 0; }
+let pinchTarget = null;     // berry/dry leaf grabbed by the current pinch (null = pinch spins)
+let pinchActed = false;
+let pointLast = null;       // index fingertip screen pos (for pointing / brushing)
+function resetGestureState() { pinchActive = false; pinchLast = null; twoHandActive = false; openPalmTime = 0; pinchTarget = null; pinchActed = false; pointLast = null; hideFinger(); }
+
+// index fingertip -> screen. Full-screen live backdrop: align with the mirrored video (object-fit: cover).
+// Solid background: the corner preview is mirrored, so map the same way across the whole screen.
+function tipScreen(h) { return videoToScreen(h.tipX, h.tipY, true); }
+function pinchScreen(h) {
+  const a = videoToScreen(1 - h.pinchX, h.pinchY, true); // pinchX is already mirrored
+  return a;
+}
 
 function processHands(hands) {
   const hs = hands.map(analyzeHand);
@@ -795,7 +1217,7 @@ function processHands(hands) {
   }
   if (hs.length >= 2) {
     // two hands: zoom by distance between palms
-    pinchActive = false; pinchLast = null;
+    pinchActive = false; pinchLast = null; pinchTarget = null; hideFinger();
     const dist = Math.hypot(hs[0].cx - hs[1].cx, hs[0].cy - hs[1].cy);
     if (!twoHandActive) { twoHandActive = true; twoHandStartDist = Math.max(dist, 0.05); twoHandStartScale = userScale; }
     const target = THREE.MathUtils.clamp(twoHandStartScale * (dist / twoHandStartDist), 0.55, 1.9);
@@ -810,8 +1232,27 @@ function processHands(hands) {
   if (!pinchActive && h.pinchRatio < 0.38) pinchActive = true;
   else if (pinchActive && h.pinchRatio > 0.55) pinchActive = false;
 
+  const tip = tipScreen(h);
+  const pin = pinchScreen(h);
   if (pinchActive) {
     const p = { x: h.pinchX, y: h.pinchY };
+    fingerPos.tx = pin.x; fingerPos.ty = pin.y;
+    if (!pinchLast) {
+      // pinch just started: over a ripe berry -> pick, over a dry leaf -> tidy, otherwise spin
+      const o = hitTest(pin.x, pin.y, 44) || hitTest(tip.x, tip.y, 40);
+      pinchTarget = o && (o.userData.kind === "berry" || o.userData.kind === "dry") ? o : null;
+      pinchActed = false;
+    }
+    if (pinchTarget) {
+      if (!pinchActed) { pinchActed = true; activate(pinchTarget); }
+      showFinger(pin.x, pin.y, "pinch");
+      pinchLast = p;
+      openPalmTime = 0;
+      setStatus(pinchTarget.userData.kind === "berry" ? "Pinch · picked a strawberry 🍓" : "Pinch · tidied a dry leaf 🍃", "active");
+      pointLast = null;
+      return;
+    }
+    showFinger(pin.x, pin.y, "pinch");
     if (pinchLast) {
       const dx = p.x - pinchLast.x, dy = p.y - pinchLast.y;
       plantRoot.rotation.y += dx * 7.5;
@@ -822,15 +1263,24 @@ function processHands(hands) {
     setStatus("Pinch · spinning", "active");
     return;
   }
-  pinchLast = null;
+  pinchLast = null; pinchTarget = null;
   if (h.open) {
+    fingerPos.tx = tip.x; fingerPos.ty = tip.y;
+    showFinger(tip.x, tip.y, "");
     openPalmTime += 1 / 30;
     waterRequest = Math.max(waterRequest, 0.3);
     setStatus("Open palm · watering", "water");
     return;
   }
   openPalmTime = 0;
-  setStatus(h.extendedCount <= 2 ? "Pinch to spin" : "Open palm to water");
+  // pointing: index fingertip brushes leaves and berries so they sway
+  fingerPos.tx = tip.x; fingerPos.ty = tip.y;
+  const touched = brushAt(tip.x, tip.y, 1);
+  const near = hitTest(tip.x, tip.y, 40);
+  const actionable = near && (near.userData.kind === "berry" || near.userData.kind === "dry");
+  showFinger(tip.x, tip.y, actionable ? "hover" : "");
+  if (actionable) setStatus(near.userData.kind === "berry" ? "Pinch to pick this strawberry" : "Pinch to tidy this dry leaf", "active");
+  else setStatus(touched ? "Touching the plant" : "Point to touch · pinch to pick");
 }
 
 function trackHands() {
@@ -859,6 +1309,8 @@ function animate() {
   const t = clock.elapsedTime;
 
   trackHands();
+  updateFinger(dt);
+  updateCare(dt, t);
 
   // watering state
   if (waterRequest > 0) waterRequest -= dt;
@@ -907,9 +1359,16 @@ function animate() {
   plant.rotation.z = Math.sin(t * 0.8) * 0.008;
   leaves.forEach((lf, i) => {
     const sway = Math.sin(t * 1.1 + lf.userData.phase) * (0.012 + watering * 0.03);
-    lf.rotation.z = sway;
+    lf.rotation.z = sway + lf.userData.sway;
   });
+  dryLeaves.forEach((lf) => {
+    lf.rotation.z = Math.sin(t * 0.9 + lf.userData.phase) * 0.01 + lf.userData.sway;
+  });
+  // moisture: watering perks the plant up and deepens the soil tone
+  soil.material.color.setScalar(1 - watering * 0.28);
   berries.forEach((b, i) => {
+    b.rotation.z = b.userData.baseRotZ + b.userData.sway;
+    if (b.userData.anim) return;
     const bp = 1 + watering * 0.05 * (0.5 + 0.5 * Math.sin(t * 6 + i));
     b.scale.setScalar(b.userData.baseScale * bp * (1 + growth * 0.6));
   });
@@ -928,8 +1387,13 @@ animate();
 
 // expose for automated checks
 window.__demo = {
-  get state() { return { camOn, userScale, watering, growth, rotY: plantRoot.rotation.y, rotX: plantRoot.rotation.x, berries: berries.length, leaves: leaves.length }; },
-  water, processHands, analyzeHand,
+  get state() { return { camOn, liveBackdrop, userScale, watering, growth, rotY: plantRoot.rotation.y, rotX: plantRoot.rotation.x, berries: berries.length, leaves: leaves.length,
+    ripe: ripeBerries.length, picked: pickedCount, dry: dryLeaves.length, tidied: tidiedCount,
+    visibleRipe: ripeBerries.filter((b) => b.visible).length, visibleDry: dryLeaves.filter((l) => l.visible).length,
+    finger: fingerEl.className, sway: swayables.map((o) => +o.userData.sway.toFixed(3)) }; },
+  water, processHands, analyzeHand, regrow, pickBerry, pruneLeaf, hitTest, screenOf, videoToScreen,
+  targets() { return { berries: ripeBerries.map((b, i) => ({ i, ...screenOf(b), visible: b.visible, picked: b.userData.picked })), dry: dryLeaves.map((l, i) => ({ i, ...screenOf(l), visible: l.visible, pruned: l.userData.pruned })) }; },
+  ripeBerries, dryLeaves,
   scene, camera, renderer, plantRoot,
 };
 
