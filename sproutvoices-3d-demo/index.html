@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#F7F9F4" />
+<title>SproutVoices · 3D Strawberry in Your Hands</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C8 24 4 18 6 11c6 1 9 4 10 8 1-4 4-7 10-8 2 7-2 13-10 18z' fill='%23d7263d'/%3E%3Cpath d='M16 12c-2-4-1-7 0-9 1 2 2 5 0 9z' fill='%233f8f3a'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #F7F9F4;
+    --ink: #1f2a22;
+    --muted: #6b776d;
+    --line: rgba(31, 42, 34, 0.12);
+    --green: #2f7d3a;
+    --green-soft: #e6f1e3;
+    --card: rgba(255, 255, 255, 0.86);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  #stage { position: fixed; inset: 0; }
+  #bgVideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
+    opacity: 0; transition: opacity .4s ease; pointer-events: none; }
+  body.cam-bg #bgVideo { opacity: 0.55; }
+  #bgWash { position: fixed; inset: 0; background: var(--bg); opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+  .top { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 16px; right: 16px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; }
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--green); text-transform: uppercase; }
+  .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 550; color: var(--ink);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); white-space: nowrap; transition: background .2s, color .2s; }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #b7c2b6; flex: none; }
+  .pill.active { background: #1f2a22; color: #fff; border-color: #1f2a22; }
+  .pill.active .dot { background: #8fe08a; }
+  .pill.water { background: #e3f0fb; color: #1d5d8f; border-color: rgba(29,93,143,.18); }
+  .pill.water .dot { background: #3b9be0; }
+
+  .preview { position: fixed; top: calc(env(safe-area-inset-top) + 78px); right: 16px; width: 132px; aspect-ratio: 4 / 3;
+    border-radius: 14px; overflow: hidden; background: #111; border: 1px solid var(--line); display: none; }
+  .preview.on { display: block; }
+  .preview video, .preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .preview .tag { position: absolute; left: 6px; bottom: 5px; font-size: 10px; color: #fff; background: rgba(0,0,0,.45);
+    padding: 2px 6px; border-radius: 999px; }
+
+  .bottom { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 16px);
+    display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; padding: 0 16px; }
+  .legend { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .legend span { font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--line);
+    padding: 5px 10px; border-radius: 999px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .legend span b { color: var(--ink); font-weight: 600; }
+  .controls { display: flex; gap: 8px; pointer-events: auto; }
+  button { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: #fff; border: 1px solid var(--line);
+    border-radius: 999px; padding: 10px 16px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--green); color: #fff; border-color: var(--green); }
+  button.on { background: var(--green-soft); color: var(--green); border-color: rgba(47,125,58,.25); }
+  button[disabled] { opacity: .55; cursor: default; }
+  button[hidden] { display: none !important; }
+  .hint { font-size: 12px; color: var(--muted); text-align: center; min-height: 16px; }
+
+  .toast { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(31,42,34,.88); color: #fff;
+    padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  #loader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg);
+    font-size: 14px; color: var(--muted); transition: opacity .4s; z-index: 5; }
+  #loader.gone { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 520px) {
+    .brand h1 { font-size: 18px; }
+    .top { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .preview { top: calc(env(safe-area-inset-top) + 118px); width: 112px; }
+    button { padding: 10px 14px; font-size: 13.5px; }
+  }
+  @media (min-width: 900px) { .preview { width: 180px; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="bgVideo" playsinline muted autoplay></video>
+  <canvas id="gl"></canvas>
+</div>
+
+<div class="top">
+  <div class="brand">
+    <span class="eyebrow">SproutVoices · 3D demo</span>
+    <h1>Strawberry in your hands</h1>
+    <p id="subtitle">Drag to spin · pinch or scroll to zoom</p>
+  </div>
+  <div class="pill" id="status"><span class="dot"></span><span id="statusText">Touch mode</span></div>
+</div>
+
+<div class="preview" id="preview">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <canvas id="lmCanvas"></canvas>
+  <span class="tag">You</span>
+</div>
+
+<div class="bottom">
+  <div class="legend" id="legend">
+    <span><b>Pinch</b> to spin</span>
+    <span><b>Two hands</b> to zoom</span>
+    <span><b>Open palm</b> to water</span>
+  </div>
+  <div class="controls">
+    <button class="primary" id="camBtn" type="button">📷 Camera</button>
+    <button id="waterBtn" type="button">💧 Water</button>
+    <button id="bgBtn" type="button" hidden>🪞 Mirror view</button>
+    <button id="resetBtn" type="button" aria-label="Reset view">↺</button>
+  </div>
+  <div class="hint" id="hint">No camera needed to start. Turn on the camera to use your hands in mid-air.</div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="loader">Growing the strawberry…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("gl");
+
+/* ------------------------------------------------------------------ */
+/* Renderer, scene, lights                                             */
+/* ------------------------------------------------------------------ */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+
+const hemi = new THREE.HemisphereLight(0xfff8ec, 0xc9d6bd, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(3.2, 6.5, 4.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 20;
+sun.shadow.camera.left = -3.5; sun.shadow.camera.right = 3.5;
+sun.shadow.camera.top = 3.5; sun.shadow.camera.bottom = -3.5;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 5;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xe8f1ff, 0.55);
+fill.position.set(-4, 2.5, -2);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.35);
+rim.position.set(0, 3, -5);
+scene.add(rim);
+
+// soft ground that only shows the shadow
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.ShadowMaterial({ opacity: 0.16 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ------------------------------------------------------------------ */
+/* Procedural strawberry plant                                         */
+/* ------------------------------------------------------------------ */
+const rand = (() => { let s = 1337; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
+
+const plantRoot = new THREE.Group();   // user rotation / scale
+scene.add(plantRoot);
+const plant = new THREE.Group();       // idle sway + growth pulse
+plantRoot.add(plant);
+
+// --- textures (canvas, no external files) ---
+function canvasTexture(w, h, draw, repeat) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  t.anisotropy = 4;
+  return t;
+}
+const terracottaTex = canvasTexture(512, 512, (g, w, h) => {
+  g.fillStyle = "#c4704a"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) {
+    const v = rand();
+    g.fillStyle = v < 0.5 ? "rgba(120,60,35," + (0.05 + rand() * 0.12) + ")" : "rgba(255,210,180," + (0.04 + rand() * 0.1) + ")";
+    const r = 1 + rand() * 3;
+    g.beginPath(); g.ellipse(rand() * w, rand() * h, r, r * (0.5 + rand()), rand() * 3, 0, Math.PI * 2); g.fill();
+  }
+  // faint horizontal throwing lines
+  for (let y = 0; y < h; y += 9 + rand() * 6) {
+    g.fillStyle = "rgba(90,45,25,0.05)"; g.fillRect(0, y, w, 1.5);
+  }
+}, [2, 1]);
+const soilTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = "#3a281b"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) {
+    const v = rand();
+    g.fillStyle = v < 0.33 ? "rgba(20,12,8,0.55)" : v < 0.66 ? "rgba(92,64,40,0.6)" : "rgba(130,100,66,0.35)";
+    const r = 0.8 + rand() * 2.6;
+    g.beginPath(); g.arc(rand() * w, rand() * h, r, 0, Math.PI * 2); g.fill();
+  }
+}, [2, 2]);
+
+// --- pot (lathe) ---
+const potProfile = [
+  [0.00, -1.00], [0.50, -1.00], [0.56, -0.985], [0.575, -0.95],
+  [0.62, -0.80], [0.68, -0.58], [0.735, -0.36], [0.775, -0.22],
+  [0.775, -0.15], [0.83, -0.145], [0.845, -0.11], [0.845, 0.00],
+  [0.83, 0.025], [0.75, 0.025], [0.745, -0.02], [0.735, -0.12], [0.00, -0.12],
+].map(([x, y]) => new THREE.Vector2(x, y));
+const potMat = new THREE.MeshStandardMaterial({ map: terracottaTex, roughness: 0.78, metalness: 0.0 });
+const pot = new THREE.Mesh(new THREE.LatheGeometry(potProfile, 96), potMat);
+pot.castShadow = true; pot.receiveShadow = true;
+plant.add(pot);
+
+// soil
+const soil = new THREE.Mesh(new THREE.CircleGeometry(0.738, 64), new THREE.MeshStandardMaterial({ map: soilTex, roughness: 1 }));
+soil.rotation.x = -Math.PI / 2;
+soil.position.y = -0.075;
+soil.receiveShadow = true;
+plant.add(soil);
+// a few soil crumbs
+const crumbMat = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 1 });
+for (let i = 0; i < 26; i++) {
+  const a = rand() * Math.PI * 2, r = 0.18 + rand() * 0.5;
+  const s = 0.018 + rand() * 0.025;
+  const c = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), crumbMat);
+  c.position.set(Math.cos(a) * r, -0.07, Math.sin(a) * r);
+  c.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+  c.castShadow = true;
+  plant.add(c);
+}
+
+// --- leaf geometry: serrated strawberry leaflet, slightly cupped ---
+function leafletGeometry(len, wid, teeth = 8) {
+  // Parametric serrated leaflet: rows along the length, columns across the width.
+  const ROWS = 44, COLS = 14;
+  const positions = [], colors = [], uvs = [], idx = [];
+  const base = new THREE.Color(0x3f8a33), mid = new THREE.Color(0x55a03e), edge = new THREE.Color(0x7fbf55), rib = new THREE.Color(0x86c25c);
+  const outline = (t) => {
+    const tt = Math.min(1, t * 0.95 + 0.03);
+    return Math.pow(Math.sin(Math.PI * tt), 0.7) * (0.8 + 0.2 * tt);
+  };
+  for (let r = 0; r <= ROWS; r++) {
+    const t = r / ROWS;
+    const saw = Math.abs(((t * teeth) % 1) - 0.5) * 2; // 1 at tooth tip, 0 in notch
+    const serr = 1 - 0.16 * (1 - saw) * Math.sin(Math.PI * Math.min(1, t * 1.05));
+    const hw = wid * outline(t) * serr;
+    for (let c = 0; c <= COLS; c++) {
+      const u = (c / COLS) * 2 - 1;
+      const x = u * hw;
+      const y = t * len;
+      // shallow V-fold from the midrib, gentle arch, tip droops
+      const z = -Math.abs(u) * hw * 0.28 + Math.sin(t * Math.PI) * len * 0.07 - Math.pow(t, 3) * len * 0.12;
+      positions.push(x, y, z);
+      uvs.push(c / COLS, t);
+      const col = base.clone().lerp(mid, t).lerp(edge, Math.pow(Math.abs(u), 1.6) * 0.55);
+      if (Math.abs(u) < 0.12) col.lerp(rib, 0.45 * (1 - Math.abs(u) / 0.12));
+      colors.push(col.r, col.g, col.b);
+    }
+  }
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const a = r * (COLS + 1) + c, b = a + 1, d = a + COLS + 1, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.58, metalness: 0.0 });
+const veinMat = new THREE.MeshStandardMaterial({ color: 0x7fb35e, roughness: 0.6 });
+const stemMat = new THREE.MeshStandardMaterial({ color: 0x6f9a45, roughness: 0.7 });
+
+const leaves = [];
+function makeLeaflet(len, wid) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(leafletGeometry(len, wid), leafMat);
+  m.castShadow = true; m.receiveShadow = true;
+  g.add(m);
+  const vein = new THREE.Mesh(new THREE.CylinderGeometry(len * 0.006, len * 0.012, len * 0.9, 5), veinMat);
+  vein.position.set(0, len * 0.46, len * 0.012);
+  g.add(vein);
+  return g;
+}
+function makeTrifoliate(stemLen, leafLen, tilt, yaw) {
+  const grp = new THREE.Group();
+  // petiole: gentle curve outward
+  const p0 = new THREE.Vector3(0, 0, 0);
+  const p1 = new THREE.Vector3(0, stemLen * 0.55, stemLen * 0.05);
+  const p2 = new THREE.Vector3(0, stemLen, stemLen * 0.28);
+  const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.018, 6, false), stemMat);
+  stem.castShadow = true;
+  grp.add(stem);
+  const head = new THREE.Group();
+  head.position.copy(p2);
+  grp.add(head);
+  const mid = makeLeaflet(leafLen, leafLen * 0.40);
+  mid.rotation.x = -0.55;
+  head.add(mid);
+  for (const s of [-1, 1]) {
+    const side = makeLeaflet(leafLen * 0.82, leafLen * 0.36);
+    side.rotation.x = -0.35;
+    side.rotation.z = s * 0.95;
+    side.rotation.y = s * -0.25;
+    head.add(side);
+  }
+  grp.rotation.order = "YXZ";
+  grp.rotation.y = yaw;
+  grp.rotation.x = tilt;
+  grp.userData.phase = rand() * Math.PI * 2;
+  leaves.push(grp);
+  return grp;
+}
+
+const crown = new THREE.Group();
+crown.position.y = -0.06;
+plant.add(crown);
+const leafSpecs = [
+  // stemLen, leafLen, tilt, yaw
+  [0.86, 0.60, 0.30, 0.2], [0.94, 0.64, 0.36, 1.3], [0.82, 0.58, 0.32, 2.4],
+  [0.98, 0.64, 0.38, 3.5], [0.88, 0.60, 0.34, 4.5], [0.92, 0.62, 0.36, 5.5],
+  [0.58, 0.50, 0.12, 0.8], [0.62, 0.52, 0.14, 2.9], [0.56, 0.48, 0.12, 4.9],
+  [0.70, 0.56, 0.72, 1.9], [0.72, 0.56, 0.76, 3.9], [0.68, 0.54, 0.70, 5.9],
+  [0.66, 0.52, 0.68, 0.0],
+];
+for (const [sl, ll, tilt, yaw] of leafSpecs) crown.add(makeTrifoliate(sl, ll, tilt, yaw + rand() * 0.3));
+
+// --- strawberry berry ---
+function berryGeometry() {
+  const pts = [];
+  const N = 28;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 bottom tip -> 1 top
+    const y = t;
+    // plump near top, pointed at bottom
+    // pointed tip at the bottom, widest shoulders around t=0.72, rounded top
+    let r;
+    if (t < 0.72) r = Math.pow(Math.sin((t / 0.72) * Math.PI * 0.5), 1.25);
+    else { const u = (t - 0.72) / 0.28; r = Math.sqrt(Math.max(0, 1 - 0.62 * u * u)); }
+    r *= 0.50;
+    pts.push(new THREE.Vector2(Math.max(r, 0.0001), y - 0.5));
+  }
+  pts[0].x = 0;
+  pts.push(new THREE.Vector2(0.21, 0.515));
+  pts.push(new THREE.Vector2(0.10, 0.522));
+  pts.push(new THREE.Vector2(0.0, 0.524));
+  const geo = new THREE.LatheGeometry(pts, 48);
+  // subtle organic lumpiness
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const a = Math.atan2(z, x);
+    const k = 1 + 0.018 * Math.sin(a * 5 + y * 9) + 0.012 * Math.sin(a * 3 - y * 5);
+    pos.setX(i, x * k); pos.setZ(i, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+const berryGeo = berryGeometry();
+const berryMat = new THREE.MeshPhysicalMaterial({
+  color: 0xd21f2f, roughness: 0.32, metalness: 0.0, clearcoat: 0.85, clearcoatRoughness: 0.22,
+  sheen: 0.25, sheenColor: new THREE.Color(0xff6b6b),
+});
+const berryUnripeMat = new THREE.MeshPhysicalMaterial({ color: 0xdde8b0, roughness: 0.42, clearcoat: 0.45 });
+const seedGeo = new THREE.SphereGeometry(1, 6, 4);
+const seedMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.45 });
+const seedDarkMat = new THREE.MeshStandardMaterial({ color: 0xb23a2a, roughness: 0.5 });
+const calyxMat = new THREE.MeshStandardMaterial({ color: 0x3d8434, side: THREE.DoubleSide, roughness: 0.6 });
+
+function calyxSepalGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(0.07, 0.08, 0.035, 0.2);
+  s.lineTo(0.0, 0.27);
+  s.lineTo(-0.035, 0.2);
+  s.quadraticCurveTo(-0.07, 0.08, 0, 0);
+  const g = new THREE.ShapeGeometry(s, 4);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, -Math.pow(p.getY(i) / 0.27, 2) * 0.05 + Math.abs(p.getX(i)) * 0.2);
+  g.computeVertexNormals();
+  return g;
+}
+const sepalGeo = calyxSepalGeometry();
+
+const berries = [];
+function makeBerry(scale = 1, ripe = true) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(berryGeo, ripe ? berryMat : berryUnripeMat);
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+  // seeds on the surface in a spiral (phyllotaxis)
+  const count = 110;
+  const seeds = new THREE.InstancedMesh(seedGeo, seedMat, count);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  let placed = 0;
+  for (let i = 0; i < count * 2 && placed < count; i++) {
+    const t = 0.10 + (i / (count * 1.25)) * 0.80;
+    if (t > 0.88) break;
+    const a = i * 2.39996;
+    // radius from profile (approx)
+    let r;
+    if (t < 0.72) r = Math.pow(Math.sin((t / 0.72) * Math.PI * 0.5), 1.25);
+    else { const u = (t - 0.72) / 0.28; r = Math.sqrt(Math.max(0, 1 - 0.62 * u * u)); }
+    r *= 0.50;
+    p.set(Math.cos(a) * r, t - 0.5, Math.sin(a) * r);
+    const n = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a)).normalize();
+    q.setFromUnitVectors(up, n);
+    sc.set(0.017, 0.03, 0.012);
+    m.compose(p.clone().addScaledVector(n, 0.004), q, sc);
+    seeds.setMatrixAt(placed++, m);
+  }
+  seeds.count = placed;
+  seeds.castShadow = false;
+  g.add(seeds);
+  // calyx
+  const cal = new THREE.Group();
+  cal.position.y = 0.515;
+  for (let i = 0; i < 7; i++) {
+    const sep = new THREE.Mesh(sepalGeo, calyxMat);
+    const holder = new THREE.Group();
+    holder.rotation.y = (i / 7) * Math.PI * 2 + rand() * 0.2;
+    sep.rotation.x = Math.PI / 2 - 0.28 - rand() * 0.12;
+    sep.scale.setScalar(1.15 + rand() * 0.25);
+    sep.castShadow = true;
+    holder.add(sep);
+    cal.add(holder);
+  }
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), calyxMat);
+  cap.scale.y = 0.45;
+  cal.add(cap);
+  g.add(cal);
+  g.scale.setScalar(scale);
+  g.userData.baseScale = scale;
+  berries.push(g);
+  return g;
+}
+
+// berries hanging over the rim on arching stems
+function addHangingBerry(yaw, reach, drop, scale, ripe = true) {
+  const start = new THREE.Vector3(Math.cos(yaw) * 0.08, 0.25, Math.sin(yaw) * 0.08);
+  const mid = new THREE.Vector3(Math.cos(yaw) * reach * 0.75, 0.55 - drop * 0.1, Math.sin(yaw) * reach * 0.75);
+  const end = new THREE.Vector3(Math.cos(yaw) * reach, 0.30 - drop, Math.sin(yaw) * reach);
+  const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.014, 6, false), stemMat);
+  stem.castShadow = true;
+  plant.add(stem);
+  const b = makeBerry(scale, ripe);
+  b.position.copy(end);
+  b.position.y -= 0.47 * scale;
+  b.rotation.z = Math.cos(yaw) * 0.18;
+  b.rotation.x = -Math.sin(yaw) * 0.18;
+  plant.add(b);
+}
+addHangingBerry(0.35, 0.98, 0.42, 0.62, true);
+addHangingBerry(1.55, 1.02, 0.55, 0.70, true);
+addHangingBerry(2.75, 0.92, 0.30, 0.56, true);
+addHangingBerry(4.05, 1.00, 0.50, 0.66, true);
+addHangingBerry(5.25, 0.95, 0.36, 0.58, true);
+addHangingBerry(3.35, 0.70, 0.05, 0.40, false);
+addHangingBerry(0.95, 0.62, -0.02, 0.36, false);
+
+// --- blossoms ---
+function petalGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.bezierCurveTo(0.11, 0.03, 0.12, 0.17, 0.0, 0.21);
+  s.bezierCurveTo(-0.12, 0.17, -0.11, 0.03, 0, 0);
+  const g = new THREE.ShapeGeometry(s, 8);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.pow(p.getY(i) / 0.21, 2) * 0.035 - Math.pow(Math.abs(p.getX(i)) / 0.12, 2) * 0.01);
+  g.computeVertexNormals();
+  return g;
+}
+const petalGeo = petalGeometry();
+const petalMat = new THREE.MeshStandardMaterial({ color: 0xfffdf8, side: THREE.DoubleSide, roughness: 0.5 });
+const flowerCenterMat = new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.6 });
+function makeFlower(scale = 1) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const holder = new THREE.Group();
+    holder.rotation.z = (i / 5) * Math.PI * 2;
+    const pet = new THREE.Mesh(petalGeo, petalMat);
+    pet.rotation.x = -0.35;
+    pet.castShadow = true;
+    holder.add(pet);
+    g.add(holder);
+  }
+  const c = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), flowerCenterMat);
+  c.scale.z = 0.55; c.position.z = 0.015;
+  g.add(c);
+  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.008, 5, 4), new THREE.MeshStandardMaterial({ color: 0xd99a1e }), 14);
+  const mm = new THREE.Matrix4();
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.4, r = 0.012 + (i % 3) * 0.011;
+    mm.makeTranslation(Math.cos(a) * r, Math.sin(a) * r, 0.035);
+    dots.setMatrixAt(i, mm);
+  }
+  g.add(dots);
+  // green sepals behind
+  for (let i = 0; i < 5; i++) {
+    const holder = new THREE.Group();
+    holder.rotation.z = (i / 5) * Math.PI * 2 + Math.PI / 5;
+    const sep = new THREE.Mesh(sepalGeo, calyxMat);
+    sep.scale.setScalar(0.75);
+    sep.position.z = -0.012;
+    holder.add(sep);
+    g.add(holder);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+function addFlower(yaw, reach, height, scale, faceTilt) {
+  const start = new THREE.Vector3(Math.cos(yaw) * 0.05, 0.1, Math.sin(yaw) * 0.05);
+  const end = new THREE.Vector3(Math.cos(yaw) * reach, height, Math.sin(yaw) * reach);
+  const mid = new THREE.Vector3(Math.cos(yaw) * reach * 0.4, height * 0.75, Math.sin(yaw) * reach * 0.4);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 14, 0.011, 5, false), stemMat);
+  stem.castShadow = true;
+  plant.add(stem);
+  const f = makeFlower(scale);
+  f.position.copy(end);
+  f.lookAt(end.clone().add(new THREE.Vector3(Math.cos(yaw) * 0.8, faceTilt, Math.sin(yaw) * 0.8)));
+  plant.add(f);
+}
+addFlower(2.1, 0.55, 1.25, 1.0, 0.55);
+addFlower(4.6, 0.62, 1.15, 0.9, 0.5);
+addFlower(0.9, 0.42, 1.38, 0.8, 0.9);
+addFlower(5.7, 0.75, 0.95, 0.75, 0.35);
+// buds
+const budMat = new THREE.MeshStandardMaterial({ color: 0xf3f6e6, roughness: 0.6 });
+function addBud(yaw, reach, height) {
+  const end = new THREE.Vector3(Math.cos(yaw) * reach, height, Math.sin(yaw) * reach);
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(end.x * 0.4, height * 0.7, end.z * 0.4), end), 10, 0.009, 5, false), stemMat);
+  plant.add(stem);
+  const bud = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), budMat);
+  bud.scale.set(1, 1.25, 1); bud.position.copy(end); bud.castShadow = true;
+  plant.add(bud);
+  const sep = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), calyxMat);
+  sep.position.copy(end); sep.position.y -= 0.005;
+  plant.add(sep);
+}
+addBud(3.0, 0.5, 1.3);
+addBud(1.3, 0.7, 1.05);
+
+/* ------------------------------------------------------------------ */
+/* Water droplets + sparkles                                           */
+/* ------------------------------------------------------------------ */
+const dropGeo = new THREE.SphereGeometry(1, 10, 8);
+const dropMat = new THREE.MeshStandardMaterial({ color: 0x4aa8ee, emissive: 0x1d6fb8, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.88 });
+const DROPS = 90;
+const drops = new THREE.InstancedMesh(dropGeo, dropMat, DROPS);
+drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+drops.frustumCulled = false;
+scene.add(drops);
+const dropState = Array.from({ length: DROPS }, () => ({ life: 0 }));
+const hiddenM = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < DROPS; i++) drops.setMatrixAt(i, hiddenM);
+
+const SPARKS = 70;
+const sparkPos = new Float32Array(SPARKS * 3);
+const sparkGeo = new THREE.BufferGeometry();
+sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3));
+const sparkTex = canvasTexture(64, 64, (g) => {
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, "rgba(255,255,255,1)");
+  grd.addColorStop(0.35, "rgba(255,244,190,0.8)");
+  grd.addColorStop(1, "rgba(255,244,190,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+});
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.11, map: sparkTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+sparks.frustumCulled = false;
+scene.add(sparks);
+const sparkState = Array.from({ length: SPARKS }, () => ({ life: 0, v: new THREE.Vector3() }));
+for (let i = 0; i < SPARKS; i++) sparkPos[i * 3 + 1] = -100;
+
+let watering = 0;       // 0..1 intensity (smoothed)
+let waterRequest = 0;   // seconds remaining from button / gesture
+let growth = 0;         // accumulated growth from watering
+let splashTimer = 0;
+
+function spawnDrop() {
+  const i = dropState.findIndex((d) => d.life <= 0);
+  if (i < 0) return;
+  const a = Math.random() * Math.PI * 2, r = Math.random() * 1.05;
+  dropState[i] = { life: 1, x: Math.cos(a) * r, y: 1.75 + Math.random() * 0.55, z: Math.sin(a) * r, vy: -0.7 - Math.random() * 0.4, target: -0.02 + Math.random() * 0.9 };
+}
+function spawnSpark() {
+  const i = sparkState.findIndex((s) => s.life <= 0);
+  if (i < 0) return;
+  const a = Math.random() * Math.PI * 2, r = 0.2 + Math.random() * 0.9;
+  sparkState[i] = { life: 1, x: Math.cos(a) * r, y: 0.1 + Math.random() * 1.1, z: Math.sin(a) * r,
+    v: new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.35, (Math.random() - 0.5) * 0.3) };
+}
+function water(seconds = 2.6) { waterRequest = Math.max(waterRequest, seconds); }
+
+/* ------------------------------------------------------------------ */
+/* Camera framing + controls                                           */
+/* ------------------------------------------------------------------ */
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.minDistance = 2.2;
+controls.maxDistance = 9;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = Math.PI / 2 + 0.15;
+controls.rotateSpeed = 0.8;
+controls.zoomSpeed = 0.8;
+
+const HOME = { yaw: 0.55, pitch: 1.18 };
+function frameCamera() {
+  const aspect = window.innerWidth / window.innerHeight;
+  const portrait = aspect < 1;
+  const dist = portrait ? 6.4 / Math.max(aspect, 0.42) * 0.62 : 5.6;
+  const target = new THREE.Vector3(0, portrait ? 0.05 : 0.15, 0);
+  controls.target.copy(target);
+  camera.position.set(
+    target.x + dist * Math.sin(HOME.pitch) * Math.sin(HOME.yaw),
+    target.y + dist * Math.cos(HOME.pitch),
+    target.z + dist * Math.sin(HOME.pitch) * Math.cos(HOME.yaw)
+  );
+  controls.update();
+}
+frameCamera();
+
+function resize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener("resize", resize);
+
+/* ------------------------------------------------------------------ */
+/* UI helpers                                                          */
+/* ------------------------------------------------------------------ */
+const statusEl = $("status"), statusText = $("statusText");
+function setStatus(text, kind = "") {
+  if (statusText.textContent !== text) statusText.textContent = text;
+  statusEl.className = "pill" + (kind ? " " + kind : "");
+}
+let toastTimer = 0;
+function toast(msg, ms = 2600) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+$("waterBtn").addEventListener("click", () => { water(3); setStatus("Watering…", "water"); setTimeout(() => { if (!camOn) setStatus("Touch mode"); }, 3000); });
+$("resetBtn").addEventListener("click", () => { frameCamera(); plantRoot.rotation.set(0, 0, 0); plantRoot.scale.setScalar(1); userScale = 1; });
+
+/* ------------------------------------------------------------------ */
+/* Hand tracking (MediaPipe Tasks Vision, loaded on demand)             */
+/* ------------------------------------------------------------------ */
+let camOn = false, camStarting = false, landmarker = null, stream = null;
+let lastVideoTime = -1, lastResults = null;
+const camVideo = $("camVideo"), bgVideo = $("bgVideo"), lmCanvas = $("lmCanvas"), lmCtx = lmCanvas.getContext("2d");
+
+async function loadLandmarker() {
+  if (landmarker) return landmarker;
+  const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs");
+  const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm");
+  const opts = (delegate) => ({
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate },
+    runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5,
+  });
+  try { landmarker = await vision.HandLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch (e) { landmarker = await vision.HandLandmarker.createFromOptions(fileset, opts("CPU")); }
+  return landmarker;
+}
+
+async function startCamera() {
+  if (camStarting) return;
+  camStarting = true;
+  const btn = $("camBtn");
+  btn.disabled = true; btn.textContent = "Loading…";
+  setStatus("Starting camera…");
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Camera not available in this browser");
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    camVideo.srcObject = stream; bgVideo.srcObject = stream;
+    await Promise.all([camVideo.play(), bgVideo.play().catch(() => {})]);
+    btn.textContent = "Loading hands…";
+    await loadLandmarker();
+    camOn = true;
+    $("preview").classList.add("on");
+    btn.textContent = "📷 Camera on"; btn.classList.remove("primary"); btn.classList.add("on");
+    $("bgBtn").hidden = false;
+    $("subtitle").textContent = "Pinch to spin · two hands to zoom · open palm to water";
+    $("hint").textContent = "Hold your hand up so the camera can see it.";
+    setStatus("Show your hand");
+  } catch (err) {
+    console.warn("Camera start failed:", err);
+    stopStream();
+    btn.textContent = "📷 Camera"; btn.classList.add("primary");
+    setStatus("Touch mode");
+    const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+    toast(denied ? "Camera permission was not granted. You can still drag, pinch and water by touch." : "Couldn't start hand tracking (" + (err && err.message ? err.message : "unknown error") + "). Touch controls still work.", 4200);
+  } finally {
+    btn.disabled = false; camStarting = false;
+  }
+}
+function stopStream() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+function stopCamera() {
+  camOn = false; stopStream();
+  camVideo.srcObject = null; bgVideo.srcObject = null;
+  $("preview").classList.remove("on");
+  document.body.classList.remove("cam-bg");
+  const btn = $("camBtn");
+  btn.textContent = "📷 Camera"; btn.classList.add("primary"); btn.classList.remove("on");
+  $("bgBtn").hidden = true; $("bgBtn").classList.remove("on");
+  $("subtitle").textContent = "Drag to spin · pinch or scroll to zoom";
+  $("hint").textContent = "No camera needed to start. Turn on the camera to use your hands in mid-air.";
+  setStatus("Touch mode");
+  resetGestureState();
+}
+$("camBtn").addEventListener("click", () => { camOn ? stopCamera() : startCamera(); });
+$("bgBtn").addEventListener("click", () => {
+  const on = document.body.classList.toggle("cam-bg");
+  $("bgBtn").classList.toggle("on", on);
+});
+
+const HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function drawLandmarks(hands) {
+  const w = camVideo.videoWidth || 640, h = camVideo.videoHeight || 480;
+  if (lmCanvas.width !== w) { lmCanvas.width = w; lmCanvas.height = h; }
+  lmCtx.clearRect(0, 0, w, h);
+  for (const lm of hands) {
+    lmCtx.lineWidth = 3; lmCtx.strokeStyle = "rgba(255,255,255,0.75)";
+    lmCtx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) { lmCtx.moveTo(lm[a].x * w, lm[a].y * h); lmCtx.lineTo(lm[b].x * w, lm[b].y * h); }
+    lmCtx.stroke();
+    for (let i = 0; i < lm.length; i++) {
+      const tip = [4, 8, 12, 16, 20].includes(i);
+      lmCtx.fillStyle = tip ? "#8fe08a" : "#ffffff";
+      lmCtx.beginPath(); lmCtx.arc(lm[i].x * w, lm[i].y * h, tip ? 6 : 4, 0, Math.PI * 2); lmCtx.fill();
+    }
+  }
+}
+
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+function analyzeHand(lm) {
+  const size = d2(lm[0], lm[9]) || 0.001;           // palm length
+  const pinchRatio = d2(lm[4], lm[8]) / size;
+  const ext = (tip, pip) => d2(lm[tip], lm[0]) > d2(lm[pip], lm[0]) * 1.12;
+  const fingers = [ext(8, 6), ext(12, 10), ext(16, 14), ext(20, 18)];
+  const thumbOut = d2(lm[4], lm[17]) > d2(lm[3], lm[17]) * 1.05;
+  const extendedCount = fingers.filter(Boolean).length + (thumbOut ? 1 : 0);
+  // palm center in mirrored normalized coords (so it matches what the user sees)
+  const cx = 1 - (lm[0].x + lm[5].x + lm[17].x) / 3;
+  const cy = (lm[0].y + lm[5].y + lm[17].y) / 3;
+  const indexCurled = d2(lm[8], lm[0]) < d2(lm[6], lm[0]) * 1.02;
+  return { size, pinchRatio, extendedCount, indexCurled, open: extendedCount >= 4 && pinchRatio > 0.55, cx, cy,
+    pinchX: 1 - (lm[4].x + lm[8].x) / 2, pinchY: (lm[4].y + lm[8].y) / 2 };
+}
+
+let pinchActive = false, pinchLast = null;
+let twoHandActive = false, twoHandStartDist = 0, twoHandStartScale = 1;
+let userScale = 1;
+let openPalmTime = 0;
+function resetGestureState() { pinchActive = false; pinchLast = null; twoHandActive = false; openPalmTime = 0; }
+
+function processHands(hands) {
+  const hs = hands.map(analyzeHand);
+  if (hs.length === 0) {
+    resetGestureState();
+    setStatus("Show your hand");
+    return;
+  }
+  if (hs.length >= 2) {
+    // two hands: zoom by distance between palms
+    pinchActive = false; pinchLast = null;
+    const dist = Math.hypot(hs[0].cx - hs[1].cx, hs[0].cy - hs[1].cy);
+    if (!twoHandActive) { twoHandActive = true; twoHandStartDist = Math.max(dist, 0.05); twoHandStartScale = userScale; }
+    const target = THREE.MathUtils.clamp(twoHandStartScale * (dist / twoHandStartDist), 0.55, 1.9);
+    userScale += (target - userScale) * 0.25;
+    if (hs[0].open && hs[1].open) { waterRequest = Math.max(waterRequest, 0.25); setStatus("Open palms · watering", "water"); }
+    else setStatus("Two hands · zooming", "active");
+    return;
+  }
+  twoHandActive = false;
+  const h = hs[0];
+  // pinch hysteresis
+  if (!pinchActive && h.pinchRatio < 0.38) pinchActive = true;
+  else if (pinchActive && h.pinchRatio > 0.55) pinchActive = false;
+
+  if (pinchActive) {
+    const p = { x: h.pinchX, y: h.pinchY };
+    if (pinchLast) {
+      const dx = p.x - pinchLast.x, dy = p.y - pinchLast.y;
+      plantRoot.rotation.y += dx * 7.5;
+      plantRoot.rotation.x = THREE.MathUtils.clamp(plantRoot.rotation.x + dy * 4.0, -0.6, 0.6);
+    }
+    pinchLast = p;
+    openPalmTime = 0;
+    setStatus("Pinch · spinning", "active");
+    return;
+  }
+  pinchLast = null;
+  if (h.open) {
+    openPalmTime += 1 / 30;
+    waterRequest = Math.max(waterRequest, 0.3);
+    setStatus("Open palm · watering", "water");
+    return;
+  }
+  openPalmTime = 0;
+  setStatus(h.extendedCount <= 2 ? "Pinch to spin" : "Open palm to water");
+}
+
+function trackHands() {
+  if (!camOn || !landmarker) return;
+  if (camVideo.readyState >= 2 && camVideo.currentTime !== lastVideoTime) {
+    lastVideoTime = camVideo.currentTime;
+    try {
+      const res = landmarker.detectForVideo(camVideo, performance.now());
+      lastResults = res.landmarks || [];
+      drawLandmarks(lastResults);
+      processHands(lastResults);
+    } catch (e) { /* skip frame */ }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Animation loop                                                      */
+/* ------------------------------------------------------------------ */
+const clock = new THREE.Clock();
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
+let smoothScale = 1;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  trackHands();
+
+  // watering state
+  if (waterRequest > 0) waterRequest -= dt;
+  const wantWater = waterRequest > 0 ? 1 : 0;
+  watering += (wantWater - watering) * Math.min(1, dt * 4);
+  if (watering > 0.05) {
+    splashTimer += dt * watering;
+    while (splashTimer > 0.03) { splashTimer -= 0.035; spawnDrop(); if (Math.random() < 0.35) spawnSpark(); }
+    growth = Math.min(growth + dt * 0.05 * watering, 0.12);
+  } else {
+    growth = Math.max(growth - dt * 0.01, 0);
+  }
+
+  // droplets
+  for (let i = 0; i < DROPS; i++) {
+    const d = dropState[i];
+    if (d.life <= 0) { drops.setMatrixAt(i, hiddenM); continue; }
+    d.vy -= dt * 1.6;
+    d.y += d.vy * dt;
+    if (d.y <= d.target) {
+      d.life -= dt * 6; // splash fade
+      tmpP.set(d.x, d.target, d.z); tmpS.set(0.035 * d.life + 0.01, 0.008, 0.035 * d.life + 0.01);
+    } else {
+      tmpP.set(d.x, d.y, d.z); tmpS.set(0.034, 0.058, 0.034);
+    }
+    if (d.life <= 0) { drops.setMatrixAt(i, hiddenM); continue; }
+    tmpM.compose(tmpP, tmpQ, tmpS);
+    drops.setMatrixAt(i, tmpM);
+  }
+  drops.instanceMatrix.needsUpdate = true;
+
+  // sparkles (follow plant rotation)
+  for (let i = 0; i < SPARKS; i++) {
+    const s = sparkState[i];
+    if (s.life <= 0) { sparkPos[i * 3 + 1] = -100; continue; }
+    s.life -= dt * 0.8;
+    s.x += s.v.x * dt; s.y += s.v.y * dt; s.z += s.v.z * dt;
+    tmpP.set(s.x, s.y, s.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), plantRoot.rotation.y);
+    sparkPos[i * 3] = tmpP.x; sparkPos[i * 3 + 1] = tmpP.y; sparkPos[i * 3 + 2] = tmpP.z;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+  sparks.material.opacity = 0.9;
+
+  // idle sway + watering pulse
+  const pulse = 1 + watering * 0.025 * Math.sin(t * 7);
+  plant.rotation.z = Math.sin(t * 0.8) * 0.008;
+  leaves.forEach((lf, i) => {
+    const sway = Math.sin(t * 1.1 + lf.userData.phase) * (0.012 + watering * 0.03);
+    lf.rotation.z = sway;
+  });
+  berries.forEach((b, i) => {
+    const bp = 1 + watering * 0.05 * (0.5 + 0.5 * Math.sin(t * 6 + i));
+    b.scale.setScalar(b.userData.baseScale * bp * (1 + growth * 0.6));
+  });
+  plant.scale.setScalar(pulse * (1 + growth * 0.25));
+
+  // smooth user scale (two-hand zoom)
+  smoothScale += (userScale - smoothScale) * Math.min(1, dt * 10);
+  plantRoot.scale.setScalar(smoothScale);
+  // ease tilt back when not pinching
+  if (!pinchActive) plantRoot.rotation.x += (0 - plantRoot.rotation.x) * Math.min(1, dt * 1.5);
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// expose for automated checks
+window.__demo = {
+  get state() { return { camOn, userScale, watering, growth, rotY: plantRoot.rotation.y, rotX: plantRoot.rotation.x, berries: berries.length, leaves: leaves.length }; },
+  water, processHands, analyzeHand,
+  scene, camera, renderer, plantRoot,
+};
+
+renderer.compile(scene, camera);
+requestAnimationFrame(() => { $("loader").classList.add("gone"); });
+window.addEventListener("error", (e) => console.error("window error", e.message));
+</script>
+</body>
+</html>
