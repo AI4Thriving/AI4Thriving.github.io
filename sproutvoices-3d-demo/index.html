@@ -85,7 +85,7 @@
   button[hidden] { display: none !important; }
   .hint { font-size: 12px; color: var(--muted); text-align: center; min-height: 16px; }
 
-  .toast { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(31,42,34,.88); color: #fff;
+  .toast { position: fixed; left: 50%; top: 24%; transform: translate(-50%, -50%); background: rgba(31,42,34,.88); color: #fff;
     padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; text-align: center; }
   .toast.show { opacity: 1; }
   #loader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg);
@@ -101,6 +101,44 @@
     .controls { gap: 6px; }
   }
   @media (min-width: 900px) { .preview { width: 180px; } }
+  /* Phase 3: growth stage bar, voice + sound pills */
+  .stagebar { display: flex; align-items: center; gap: 6px; pointer-events: auto; padding: 5px 6px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 100%; }
+  .stagebar button { border: none; background: transparent; padding: 7px 11px; font-size: 13px; min-height: 34px; }
+  .stagebar button.seed { background: var(--green-soft); color: var(--green); }
+  .stagebar button.seed { margin-right: auto; }
+  .stagebar button.next { margin-left: auto; }
+  .stagebar button.next { background: var(--green); color: #fff; }
+  .stagebar button[disabled] { opacity: .4; }
+  .dots { display: flex; align-items: center; gap: 2px; }
+  .dots button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 6px; min-width: 44px; color: var(--muted); font-weight: 500; font-size: 11px; }
+  .dots button i { width: 9px; height: 9px; border-radius: 50%; background: #cfd8cc; display: block; transition: transform .2s, background .2s; }
+  .dots button.done i { background: #9cc79a; }
+  .dots button.cur { color: var(--ink); font-weight: 650; }
+  .dots button.cur i { background: var(--green); transform: scale(1.35); }
+  .dots .sep { width: 10px; height: 1px; background: var(--line); margin-bottom: 15px; }
+  #speakBtn.listening { background: #fdecee; color: #b3233a; border-color: rgba(179,35,58,.25); }
+  #speakBtn.listening::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #d7263d; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  #soundBtn { padding: 10px 12px; }
+  .heard { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 118px); transform: translate(-50%, -8px); opacity: 0;
+    transition: opacity .25s, transform .25s; pointer-events: none; z-index: 6; font-size: 13px; font-weight: 550; padding: 6px 12px; border-radius: 999px;
+    background: rgba(31,42,34,.86); color: #fff; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
+  .heard.show { opacity: 1; transform: translate(-50%, 0); }
+  .boom { position: fixed; left: 0; top: 0; transform: translate(-50%, -50%) scale(.4); font-size: 30px; font-weight: 800; color: #2f7d3a;
+    text-shadow: 0 2px 0 #fff, 0 0 14px rgba(255,255,255,.9); pointer-events: none; z-index: 6; opacity: 0; letter-spacing: -.01em; }
+  .controls { flex-wrap: wrap; justify-content: center; }
+  @media (max-width: 520px) {
+    .stagebar { gap: 2px; padding: 4px; }
+    .stagebar button { padding: 7px 8px; font-size: 12.5px; }
+    .dots button { min-width: 0; padding: 4px 4px; font-size: 10.5px; }
+    .stagebar { width: calc(100vw - 24px); justify-content: center; flex-wrap: wrap; border-radius: 22px; row-gap: 2px; }
+    .dots { order: 3; flex: 1 0 100%; justify-content: space-evenly; }
+    .dots { flex: 1; justify-content: space-evenly; }
+    .dots .sep { width: 4px; }
+    .heard { top: calc(env(safe-area-inset-top) + 150px); }
+    .bottom { gap: 8px; }
+  }
 </style>
 </head>
 <body>
@@ -117,7 +155,7 @@
   </div>
   <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
     <div class="pill" id="status"><span class="dot"></span><span id="statusText">Touch mode</span></div>
-    <div class="stats">
+    <div class="stats" id="statsRow">
       <div class="stat" id="basket" aria-label="Harvest basket">🍓 <span id="basketCount">0 / 5</span></div>
       <div class="stat" id="cleanStat" aria-label="Cleaned leaves">🍃 <span id="cleanCount">0 / 3</span> <small>tidied</small></div>
     </div>
@@ -131,6 +169,11 @@
 </div>
 
 <div class="bottom">
+  <div class="stagebar" id="stagebar" role="group" aria-label="Growth stages">
+    <button class="seed" id="seedBtn" type="button">🌱 Start from Seed</button>
+    <div class="dots" id="dots"></div>
+    <button class="next" id="nextBtn" type="button">⏩ Grow Next</button>
+  </div>
   <div class="legend" id="legend">
     <span><b>Tap</b> a berry to pick</span>
     <span><b>Tap</b> a dry leaf to tidy</span>
@@ -141,9 +184,13 @@
     <button id="waterBtn" type="button">💧 Water</button>
     <button id="bgBtn" type="button" hidden>Solid BG</button>
     <button id="regrowBtn" type="button">🌱 Regrow</button>
+    <button id="speakBtn" type="button" aria-pressed="false">🎤 Speak</button>
+    <button id="soundBtn" type="button" aria-label="Mute sounds" aria-pressed="false">🔊</button>
   </div>
   <div class="hint" id="hint">Tap a ripe berry to pick it, tap a yellow leaf to tidy it. Turn on the camera to use your hands.</div>
 </div>
+
+<div class="heard" id="heard" aria-live="polite"></div>
 
 <div id="finger" aria-hidden="true"></div>
 <div class="toast" id="toast"></div>
@@ -371,6 +418,11 @@ function makeTrifoliate(stemLen, leafLen, tilt, yaw) {
 const crown = new THREE.Group();
 crown.position.y = -0.06;
 plant.add(crown);
+// Phase 3: stage groups (foliage = crown, blossoms, fruit)
+const bloomGroup = new THREE.Group();
+plant.add(bloomGroup);
+const fruitGroup = new THREE.Group();
+plant.add(fruitGroup);
 const leafSpecs = [
   // stemLen, leafLen, tilt, yaw
   [0.86, 0.60, 0.30, 0.2], [0.94, 0.64, 0.36, 1.3], [0.82, 0.58, 0.32, 2.4],
@@ -501,13 +553,13 @@ function addHangingBerry(yaw, reach, drop, scale, ripe = true) {
   const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
   const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.014, 6, false), stemMat);
   stem.castShadow = true;
-  plant.add(stem);
+  fruitGroup.add(stem);
   const b = makeBerry(scale, ripe);
   b.position.copy(end);
   b.position.y -= 0.47 * scale;
   b.rotation.z = Math.cos(yaw) * 0.18;
   b.rotation.x = -Math.sin(yaw) * 0.18;
-  plant.add(b);
+  fruitGroup.add(b);
 }
 addHangingBerry(0.35, 0.98, 0.42, 0.62, true);
 addHangingBerry(1.55, 1.02, 0.55, 0.70, true);
@@ -573,11 +625,11 @@ function addFlower(yaw, reach, height, scale, faceTilt) {
   const mid = new THREE.Vector3(Math.cos(yaw) * reach * 0.4, height * 0.75, Math.sin(yaw) * reach * 0.4);
   const stem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 14, 0.011, 5, false), stemMat);
   stem.castShadow = true;
-  plant.add(stem);
+  bloomGroup.add(stem);
   const f = makeFlower(scale);
   f.position.copy(end);
   f.lookAt(end.clone().add(new THREE.Vector3(Math.cos(yaw) * 0.8, faceTilt, Math.sin(yaw) * 0.8)));
-  plant.add(f);
+  bloomGroup.add(f);
 }
 addFlower(2.1, 0.55, 1.25, 1.0, 0.55);
 addFlower(4.6, 0.62, 1.15, 0.9, 0.5);
@@ -588,13 +640,13 @@ const budMat = new THREE.MeshStandardMaterial({ color: 0xf3f6e6, roughness: 0.6 
 function addBud(yaw, reach, height) {
   const end = new THREE.Vector3(Math.cos(yaw) * reach, height, Math.sin(yaw) * reach);
   const stem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(end.x * 0.4, height * 0.7, end.z * 0.4), end), 10, 0.009, 5, false), stemMat);
-  plant.add(stem);
+  bloomGroup.add(stem);
   const bud = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), budMat);
   bud.scale.set(1, 1.25, 1); bud.position.copy(end); bud.castShadow = true;
-  plant.add(bud);
+  bloomGroup.add(bud);
   const sep = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), calyxMat);
   sep.position.copy(end); sep.position.y -= 0.005;
-  plant.add(sep);
+  bloomGroup.add(sep);
 }
 addBud(3.0, 0.5, 1.3);
 addBud(1.3, 0.7, 1.05);
@@ -813,6 +865,7 @@ function screenOf(o) {
 }
 
 function isAvailable(o) {
+  if (stage !== 4) return false;
   if (!o || !o.visible) return false;
   if (o.userData.kind === "berry") return !o.userData.picked;
   if (o.userData.kind === "dry") return !o.userData.pruned;
@@ -855,8 +908,11 @@ function kick(o, amount = 0.9, dir = 1) {
 let lastBrush = null;
 function brushAt(x, y, strength = 1) {
   let touched = null, bestD = 46;
+  if (stage < 2) return null;
   for (const o of swayables) {
     if (!o.visible) continue;
+    if (o.parent && !o.parent.visible) continue;
+    if (stage < 4 && o.userData.kind === "dry") continue;
     if (o.userData.kind === "berry" && o.userData.picked) continue;
     if (o.userData.kind === "dry" && o.userData.pruned) continue;
     const p = screenOf(o);
@@ -1115,6 +1171,7 @@ async function startCamera() {
     $("legend").innerHTML = "<span><b>Pinch</b> a berry to pick</span><span><b>Pinch</b> a dry leaf to tidy</span><span><b>Open palm</b> to water</span>";
     $("hint").textContent = "Prop the phone up and hold your hand where the camera can see it, next to the plant.";
     setStatus("Show your hand");
+    updateCopy();
   } catch (err) {
     console.warn("Camera start failed:", err);
     stopStream();
@@ -1142,6 +1199,7 @@ function stopCamera() {
   $("hint").textContent = "Tap a ripe berry to pick it, tap a yellow leaf to tidy it. Turn on the camera to use your hands.";
   setStatus("Touch mode");
   resetGestureState();
+  updateCopy();
 }
 $("camBtn").addEventListener("click", () => { camOn ? stopCamera() : startCamera(); });
 let liveBackdrop = false;
@@ -1211,6 +1269,7 @@ function pinchScreen(h) {
 function processHands(hands) {
   const hs = hands.map(analyzeHand);
   if (hs.length === 0) {
+    if (seedDrag && seedDrag.mode === "hand") releaseSeed();
     resetGestureState();
     setStatus("Show your hand");
     return;
@@ -1237,6 +1296,21 @@ function processHands(hands) {
   if (pinchActive) {
     const p = { x: h.pinchX, y: h.pinchY };
     fingerPos.tx = pin.x; fingerPos.ty = pin.y;
+    if (!pinchLast && stage === 0 && !planted && (seedHit(pin.x, pin.y, 70) || seedHit(tip.x, tip.y, 60))) {
+      const p0 = seedScreen();
+      seedDrag = { mode: "hand", dx: p0.x - pin.x, dy: p0.y - pin.y, startY: pin.y, moved: false, pulledDown: 0 };
+      seedAnim = null;
+    }
+    if (seedDrag && seedDrag.mode === "hand") {
+      seedDrag.pulledDown = Math.max(seedDrag.pulledDown, pin.y - seedDrag.startY);
+      if (pinchLast && Math.hypot(p.x - pinchLast.x, p.y - pinchLast.y) > 0.012) seedDrag.moved = true;
+      if (seedDrag.moved) moveSeedToScreen(pin.x + seedDrag.dx, pin.y + seedDrag.dy);
+      showFinger(pin.x, pin.y, "pinch");
+      pinchLast = p;
+      setStatus("Pinch · carrying the seed", "active");
+      if (seedOverPot()) { seedDrag.moved = true; releaseSeed(); }
+      return;
+    }
     if (!pinchLast) {
       // pinch just started: over a ripe berry -> pick, over a dry leaf -> tidy, otherwise spin
       const o = hitTest(pin.x, pin.y, 44) || hitTest(tip.x, tip.y, 40);
@@ -1263,6 +1337,7 @@ function processHands(hands) {
     setStatus("Pinch · spinning", "active");
     return;
   }
+  if (seedDrag && seedDrag.mode === "hand") releaseSeed();
   pinchLast = null; pinchTarget = null;
   if (h.open) {
     fingerPos.tx = tip.x; fingerPos.ty = tip.y;
@@ -1296,6 +1371,537 @@ function trackHands() {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Phase 3: synthesized micro-sounds, growth stages, seed, voice        */
+/* ------------------------------------------------------------------ */
+
+// --- Web Audio micro-sounds (no external files) ---
+let actx = null, master = null, noiseBuf = null, muted = false;
+function unlockAudio() {
+  try {
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+      master = actx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(actx.destination);
+      noiseBuf = actx.createBuffer(1, actx.sampleRate * 1.2, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (actx.state === "suspended") actx.resume().catch(() => {});
+  } catch (e) { /* audio unavailable */ }
+}
+for (const ev of ["pointerdown", "touchend", "keydown"]) window.addEventListener(ev, unlockAudio, { passive: true });
+
+function tone(freq, t0, dur, { type = "sine", gain = 0.18, to = null, attack = 0.008 } = {}) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function noise(t0, dur, { type = "bandpass", from = 800, to = 2400, q = 1.2, gain = 0.2 } = {}) {
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const f = actx.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(from, t0); f.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.06, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + dur + 0.05);
+}
+const sfxLog = [];
+function sfx(name) {
+  sfxLog.push(name); if (sfxLog.length > 40) sfxLog.shift();
+  if (!actx || muted) return;
+  const t = actx.currentTime + 0.01;
+  if (name === "whoosh") {            // soft rising whoosh when the seed appears
+    noise(t, 0.55, { from: 350, to: 2600, q: 1.6, gain: 0.16 });
+    tone(520, t + 0.25, 0.35, { gain: 0.05, to: 1040 });
+  } else if (name === "plop") {       // seed lands in soil
+    tone(320, t, 0.16, { gain: 0.32, to: 90, type: "sine" });
+    noise(t, 0.12, { type: "lowpass", from: 900, to: 300, gain: 0.18 });
+  } else if (name === "chime") {      // cheerful rising chime: boom!
+    [659.25, 830.61, 987.77, 1318.5].forEach((f, i) => {
+      tone(f, t + i * 0.075, 0.42, { type: "triangle", gain: 0.13 });
+      tone(f * 2, t + i * 0.075, 0.25, { gain: 0.025 });
+    });
+  } else if (name === "pop") {        // crisp pop picking a berry
+    tone(420, t, 0.09, { gain: 0.3, to: 1150 });
+    noise(t, 0.04, { type: "highpass", from: 2500, to: 4000, gain: 0.08 });
+  } else if (name === "snip") {       // soft snip pruning a leaf
+    noise(t, 0.07, { type: "highpass", from: 3200, to: 5200, q: 0.8, gain: 0.22 });
+    noise(t + 0.06, 0.06, { type: "bandpass", from: 1800, to: 1200, q: 2, gain: 0.12 });
+  } else if (name === "drops") {      // gentle droplet sparkles
+    for (let i = 0; i < 7; i++) {
+      const f = 1400 + Math.random() * 1500;
+      tone(f, t + i * 0.11 + Math.random() * 0.04, 0.12, { gain: 0.06, to: f * 1.6 });
+    }
+  }
+}
+$("soundBtn").addEventListener("click", () => {
+  unlockAudio();
+  muted = !muted;
+  if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, actx.currentTime, 0.02);
+  $("soundBtn").textContent = muted ? "🔇" : "🔊";
+  $("soundBtn").setAttribute("aria-pressed", String(muted));
+  $("soundBtn").setAttribute("aria-label", muted ? "Unmute sounds" : "Mute sounds");
+});
+
+// hook Phase 2 actions for sounds
+const _pickBerry = pickBerry, _pruneLeaf = pruneLeaf;
+pickBerry = function (b) { const ok = _pickBerry(b); if (ok) sfx("pop"); return ok; };
+pruneLeaf = function (lf) { const ok = _pruneLeaf(lf); if (ok) sfx("snip"); return ok; };
+let wasWatering = false;
+
+// --- soil puff particles ---
+const PUFFS = 36;
+const puffPos = new Float32Array(PUFFS * 3), puffCol = new Float32Array(PUFFS * 3);
+const puffGeo = new THREE.BufferGeometry();
+puffGeo.setAttribute("position", new THREE.BufferAttribute(puffPos, 3));
+puffGeo.setAttribute("color", new THREE.BufferAttribute(puffCol, 3));
+const puffTex = canvasTexture(64, 64, (g) => {
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.6, "rgba(255,255,255,0.55)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+});
+const puffs = new THREE.Points(puffGeo, new THREE.PointsMaterial({ size: 0.13, map: puffTex, vertexColors: true, transparent: true, depthWrite: false, opacity: 0.9 }));
+puffs.frustumCulled = false;
+plant.add(puffs);
+const puffState = Array.from({ length: PUFFS }, () => ({ life: 0 }));
+for (let i = 0; i < PUFFS; i++) puffPos[i * 3 + 1] = -100;
+function soilPuff(x = 0, z = 0, n = 22) {
+  const cols = [new THREE.Color(0x5a3d26), new THREE.Color(0x7a5636), new THREE.Color(0x3e2a1a)];
+  for (let k = 0; k < n; k++) {
+    const i = puffState.findIndex((p) => p.life <= 0);
+    if (i < 0) return;
+    const a = Math.random() * Math.PI * 2, sp = 0.35 + Math.random() * 0.55;
+    puffState[i] = { life: 1, x: x + Math.cos(a) * 0.04, y: -0.05, z: z + Math.sin(a) * 0.04,
+      v: new THREE.Vector3(Math.cos(a) * sp, 0.7 + Math.random() * 0.7, Math.sin(a) * sp) };
+    const c = cols[k % 3]; puffCol[i * 3] = c.r; puffCol[i * 3 + 1] = c.g; puffCol[i * 3 + 2] = c.b;
+  }
+  puffGeo.attributes.color.needsUpdate = true;
+}
+function updatePuffs(dt) {
+  for (let i = 0; i < PUFFS; i++) {
+    const p = puffState[i];
+    if (p.life <= 0) { puffPos[i * 3 + 1] = -100; continue; }
+    p.life -= dt * 1.5;
+    p.v.y -= dt * 2.6;
+    p.x += p.v.x * dt; p.y += p.v.y * dt; p.z += p.v.z * dt;
+    puffPos[i * 3] = p.x; puffPos[i * 3 + 1] = p.y; puffPos[i * 3 + 2] = p.z;
+  }
+  puffGeo.attributes.position.needsUpdate = true;
+}
+
+// --- the strawberry seed (a plump achene) ---
+const seedGroup = new THREE.Group();
+plant.add(seedGroup);
+const seedBodyMat = new THREE.MeshPhysicalMaterial({ color: 0xd9a441, roughness: 0.38, clearcoat: 0.6, emissive: 0x8a5a12, emissiveIntensity: 0.25 });
+const bigSeed = new THREE.Mesh(berryGeo, seedBodyMat);
+bigSeed.scale.set(0.27, 0.36, 0.27);
+bigSeed.rotation.z = Math.PI;   // rounded end up, like a strawberry achene
+bigSeed.castShadow = true;
+seedGroup.add(bigSeed);
+const seedRidgeMat = new THREE.MeshStandardMaterial({ color: 0xa86f24, roughness: 0.5 });
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2;
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), seedRidgeMat);
+  dot.position.set(Math.cos(a) * 0.124, 0.02 + (i % 2) * 0.065 - 0.025, Math.sin(a) * 0.124);
+  dot.scale.set(1, 1.5, 0.6);
+  seedGroup.add(dot);
+}
+const seedTip = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6f8f3a, roughness: 0.6 }));
+seedTip.position.y = 0.18; seedTip.scale.set(1, 0.7, 1);
+seedGroup.add(seedTip);
+// soft glow halo
+const haloTex = canvasTexture(128, 128, (g) => {
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grd.addColorStop(0, "rgba(255,236,160,0.85)"); grd.addColorStop(0.35, "rgba(255,222,120,0.38)"); grd.addColorStop(1, "rgba(255,214,90,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+});
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+halo.scale.setScalar(1.3);
+seedGroup.add(halo);
+// a faint ring on the soil showing where to drop it
+const targetRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.235, 48), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+targetRing.rotation.x = -Math.PI / 2; targetRing.position.y = -0.068;
+plant.add(targetRing);
+const SEED_HOME = new THREE.Vector3(0, 0.62, 0);
+seedGroup.position.copy(SEED_HOME);
+seedGroup.visible = false; targetRing.visible = false;
+
+// --- Day 3 sprout: two cotyledons on a tiny stem ---
+const sproutGroup = new THREE.Group();
+sproutGroup.position.y = -0.07;
+plant.add(sproutGroup);
+{
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.36, 8), stemMat);
+  stem.position.y = 0.18; stem.castShadow = true;
+  sproutGroup.add(stem);
+  const cotyMat = new THREE.MeshStandardMaterial({ color: 0x7cc35a, roughness: 0.5, side: THREE.DoubleSide });
+  for (const sd of [-1, 1]) {
+    const holder = new THREE.Group();
+    holder.position.y = 0.35;
+    holder.rotation.z = sd * 1.15;
+    holder.rotation.y = sd * 0.25;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 12), cotyMat);
+    leaf.scale.set(0.85, 1.55, 0.2);
+    leaf.position.y = 0.14;
+    leaf.castShadow = true;
+    holder.add(leaf);
+    sproutGroup.add(holder);
+  }
+  const bud = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshStandardMaterial({ color: 0xa6d97a, roughness: 0.5 }));
+  bud.position.y = 0.37; bud.scale.set(1, 1.3, 1);
+  sproutGroup.add(bud);
+}
+sproutGroup.visible = false;
+
+// --- growth stages ---
+const STAGES = [
+  { key: "seed", dot: "Seed", label: "Seed" },
+  { key: "sprout", dot: "Day 3", label: "Day 3 · Sprout" },
+  { key: "leaves", dot: "Day 14", label: "Day 14 · Leaves" },
+  { key: "bloom", dot: "Day 30", label: "Day 30 · Blossoms" },
+  { key: "ripe", dot: "Day 45", label: "Day 45 · Ripe" },
+];
+const STAGE_TOAST = [
+  "🍓 Here's your strawberry seed — drop it in the pot!",
+  "🌱 Day 3 — a tiny sprout pops up!",
+  "🌿 Day 14 — lush strawberry leaves fan out!",
+  "🌼 Day 30 — white blossoms with sunny centers!",
+  "🍓 Day 45 — ripe strawberries, ready to pick!",
+];
+let stage = 4;
+let planted = false;          // seed has been dropped (stage 0 -> waiting to sprout)
+let seedAnim = null;          // { kind: "appear" | "drop" | "return", t }
+let sproutT = -1;             // sprout pop timer
+const groupAnim = new Map();  // group -> { t, delay }
+const easeOutBack = (x) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+const dotsEl = $("dots");
+STAGES.forEach((s, i) => {
+  if (i) { const sep = document.createElement("span"); sep.className = "sep"; dotsEl.appendChild(sep); }
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.stage = String(i); b.setAttribute("aria-label", s.label);
+  b.innerHTML = "<i></i><span>" + s.dot + "</span>";
+  b.addEventListener("click", () => goToStage(i, { jump: true }));
+  dotsEl.appendChild(b);
+});
+
+function stageGroupsFor(n) {
+  return { sprout: n === 1, foliage: n >= 2, bloom: n >= 3, fruit: n >= 4, dry: n >= 4 };
+}
+function popIn(group, delay = 0) { group.visible = true; group.scale.setScalar(0.001); groupAnim.set(group, { t: -delay }); }
+function applyStageVisibility(n, animate) {
+  const v = stageGroupsFor(n);
+  const set = (g, on, delay) => {
+    if (!on) { g.visible = false; groupAnim.delete(g); g.scale.setScalar(1); return; }
+    if (animate && !g.visible) popIn(g, delay);
+    else if (!groupAnim.has(g)) { g.visible = true; g.scale.setScalar(1); }
+  };
+  set(sproutGroup, v.sprout, 0);
+  set(crown, v.foliage, 0);
+  set(bloomGroup, v.bloom, 0.12);
+  set(fruitGroup, v.fruit, 0.1);
+  for (const lf of dryLeaves) {
+    if (!v.dry) lf.visible = false;
+    else if (!lf.userData.pruned || lf.userData.anim) lf.visible = true;
+  }
+  if (animate && v.sprout) sproutT = 0;
+}
+function updateStageUI() {
+  [...dotsEl.querySelectorAll("button")].forEach((b, i) => {
+    b.classList.toggle("cur", i === stage);
+    b.classList.toggle("done", i < stage);
+    b.setAttribute("aria-current", i === stage ? "step" : "false");
+  });
+  const nb = $("nextBtn");
+  nb.disabled = stage === 4;
+  nb.textContent = stage === 0 ? "🌱 Plant Seed" : "⏩ Grow Next";
+  $("seedBtn").textContent = stage === 4 ? "🌱 Start from Seed" : "↺ From Seed";
+  const ripe = stage === 4;
+  $("statsRow").style.visibility = ripe ? "visible" : "hidden";
+  $("regrowBtn").hidden = !ripe;
+  updateCopy();
+}
+function updateCopy() {
+  const cam = camOn;
+  if (stage === 0) {
+    $("subtitle").textContent = planted ? "Planted! Here comes the sprout…" : "Drop the seed into the pot";
+    $("legend").innerHTML = cam ? "<span><b>Pinch</b> the seed and drag it into the pot</span><span><b>Drag</b> to spin</span>" : "<span><b>Tap</b> or <b>drag</b> the seed into the pot</span><span><b>Drag</b> to spin</span>";
+    $("hint").textContent = cam ? "Pinch the glowing seed and bring it down into the soil — or just tap it." : "Tap the glowing seed, or drag it down into the soil.";
+  } else if (stage < 4) {
+    $("subtitle").textContent = STAGES[stage].label + " · tap Grow Next or say “grow”";
+    $("legend").innerHTML = "<span><b>⏩ Grow Next</b> or say <b>“boom”</b></span><span>💧 <b>Water</b> to help it grow</span><span><b>Drag</b> to spin</span>";
+    $("hint").textContent = "Watch it grow: boom, boom, boom — all the way to ripe strawberries.";
+  } else {
+    $("subtitle").textContent = cam ? "Pinch a berry to pick · pinch a dry leaf to tidy" : "Tap a berry to pick · tap a dry leaf to tidy";
+    $("legend").innerHTML = cam ? "<span><b>Pinch</b> a berry to pick</span><span><b>Pinch</b> a dry leaf to tidy</span><span><b>Open palm</b> to water</span>" : "<span><b>Tap</b> a berry to pick</span><span><b>Tap</b> a dry leaf to tidy</span><span><b>Drag</b> to spin</span>";
+    $("hint").textContent = cam ? "Prop the phone up and hold your hand where the camera can see it, next to the plant." : "Tap a ripe berry to pick it, tap a yellow leaf to tidy it. Turn on the camera to use your hands.";
+  }
+}
+
+function showBoom(text) {
+  const el = document.createElement("div");
+  el.className = "boom"; el.textContent = text;
+  const p = worldToScreen(plant);
+  el.style.left = p.x + "px"; el.style.top = Math.max(90, p.y - window.innerHeight * 0.2) + "px";
+  document.body.appendChild(el);
+  const t0 = performance.now();
+  (function step(now) {
+    const u = Math.min(1, (now - t0) / 900);
+    const sc = u < 0.25 ? 0.4 + (u / 0.25) * 0.8 : 1.2 - (u - 0.25) * 0.15;
+    el.style.transform = "translate(-50%, -50%) scale(" + sc + ") rotate(" + (-6 + u * 6) + "deg)";
+    el.style.opacity = String(u < 0.15 ? u / 0.15 : u > 0.7 ? (1 - u) / 0.3 : 1);
+    el.style.marginTop = (-u * 30) + "px";
+    if (u < 1) requestAnimationFrame(step); else el.remove();
+  })(t0);
+}
+
+function goToStage(n, { jump = false, silent = false } = {}) {
+  n = THREE.MathUtils.clamp(n, 0, 4);
+  const prev = stage;
+  stage = n;
+  planted = false; seedAnim = null; seedDrag = null;
+  controls.enabled = true;
+  if (n === 0) {
+    applyStageVisibility(0, false);
+    seedGroup.visible = true; targetRing.visible = true;
+    seedGroup.position.copy(SEED_HOME); seedGroup.rotation.set(0, 0, 0);
+    seedAnim = { kind: "appear", t: 0 };
+    seedGroup.scale.setScalar(0.001);
+    sfx("whoosh");
+  } else {
+    seedGroup.visible = false; targetRing.visible = false;
+    const forward = n > prev;
+    applyStageVisibility(n, forward || jump);
+    if (n === 1) { sproutGroup.scale.setScalar(0.001); sproutT = 0; }
+    if (forward || jump) { sfx("chime"); if (forward && !jump) showBoom("Boom!"); else if (n > 0) showBoom(n === 1 ? "Pop!" : "Boom!"); }
+  }
+  if (n === 4 && prev !== 4) { /* ripe plant keeps its picked/pruned state */ }
+  updateStageUI();
+  if (!silent) toast(STAGE_TOAST[n], 2400);
+}
+function growNext() {
+  if (stage === 0) { if (!planted) plantSeed(); return; }
+  if (stage >= 4) { toast("It's fully grown! 🍓 Tap Start from Seed to grow again.", 2200); return; }
+  goToStage(stage + 1);
+}
+function startFromSeed() { goToStage(0); }
+
+let sproutTimer = 0;
+function plantSeed() {
+  if (stage !== 0 || planted) return false;
+  planted = true; seedDrag = null; controls.enabled = true;
+  seedAnim = { kind: "drop", t: 0, from: seedGroup.position.clone() };
+  targetRing.visible = false;
+  updateStageUI();
+  return true;
+}
+$("seedBtn").addEventListener("click", startFromSeed);
+$("nextBtn").addEventListener("click", growNext);
+
+// regrow on an earlier stage brings back the ripe plant
+const _regrow = regrow;
+regrow = function () { if (stage !== 4) goToStage(4, { silent: true }); _regrow(); };
+function resetCare() { if (stage !== 4) goToStage(4, { silent: true }); _regrow(); toast("Fresh berries and leaves are back! 🍓", 2000); }
+
+// --- seed hit test + dragging ---
+let seedDrag = null;   // { mode: "pointer" | "hand", dx, dy, startX, startY, moved }
+const seedPlane = new THREE.Plane();
+const planeHit = new THREE.Vector3();
+function seedScreen() { return worldToScreen(seedGroup); }
+function seedHit(x, y, radius = 52) {
+  if (stage !== 0 || planted || !seedGroup.visible) return false;
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  if (raycaster.intersectObject(seedGroup, true).length) return true;
+  const p = seedScreen();
+  return Math.hypot(p.x - x, p.y - y) < radius;
+}
+function moveSeedToScreen(x, y) {
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const c = new THREE.Vector3(); seedGroup.getWorldPosition(c);
+  const n = new THREE.Vector3(); camera.getWorldDirection(n);
+  seedPlane.setFromNormalAndCoplanarPoint(n, c);
+  if (!raycaster.ray.intersectPlane(seedPlane, planeHit)) return;
+  plant.worldToLocal(planeHit);
+  seedGroup.position.set(THREE.MathUtils.clamp(planeHit.x, -1.1, 1.1), THREE.MathUtils.clamp(planeHit.y, -0.02, 1.3), THREE.MathUtils.clamp(planeHit.z, -1.1, 1.1));
+}
+function seedOverPot() {
+  const p = seedGroup.position;
+  return Math.hypot(p.x, p.z) < 0.72 && p.y < 0.3;
+}
+function releaseSeed() {
+  if (!seedDrag) return;
+  const d = seedDrag; seedDrag = null; controls.enabled = true;
+  if (stage !== 0 || planted) return;
+  if (!d.moved || seedOverPot() || d.pulledDown > 70) plantSeed();
+  else seedAnim = { kind: "return", t: 0, from: seedGroup.position.clone() };
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (stage !== 0 || planted || activePointers > 0) return;
+  if (!seedHit(e.clientX, e.clientY)) return;
+  const p = seedScreen();
+  seedDrag = { mode: "pointer", id: e.pointerId, dx: p.x - e.clientX, dy: p.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false, pulledDown: 0 };
+  seedAnim = null;
+  controls.enabled = false;
+}, true);
+canvas.addEventListener("pointermove", (e) => {
+  if (!seedDrag || seedDrag.mode !== "pointer" || seedDrag.id !== e.pointerId) return;
+  if (Math.hypot(e.clientX - seedDrag.startX, e.clientY - seedDrag.startY) > 8) seedDrag.moved = true;
+  seedDrag.pulledDown = Math.max(seedDrag.pulledDown, e.clientY - seedDrag.startY);
+  if (seedDrag.moved) {
+    moveSeedToScreen(e.clientX + seedDrag.dx, e.clientY + seedDrag.dy);
+    if (seedOverPot()) { releaseSeed(); }
+  }
+}, true);
+canvas.addEventListener("pointerup", (e) => {
+  if (seedDrag && seedDrag.mode === "pointer" && seedDrag.id === e.pointerId) releaseSeed();
+}, true);
+canvas.addEventListener("pointercancel", () => { if (seedDrag && seedDrag.mode === "pointer") releaseSeed(); }, true);
+
+function updateSeed(dt, t) {
+  if (seedAnim) {
+    const a = seedAnim; a.t += dt;
+    if (a.kind === "appear") {
+      const u = Math.min(1, a.t / 0.6);
+      seedGroup.scale.setScalar(Math.max(0.001, easeOutBack(u)));
+      if (u >= 1) seedAnim = null;
+    } else if (a.kind === "drop") {
+      const u = Math.min(1, a.t / 0.42);
+      const e = u * u;
+      seedGroup.position.lerpVectors(a.from, new THREE.Vector3(0, -0.1, 0), e);
+      seedGroup.scale.setScalar(1 - u * 0.35);
+      seedGroup.rotation.y += dt * 6;
+      if (u >= 1) {
+        seedGroup.visible = false; seedGroup.scale.setScalar(1);
+        soilPuff(0, 0, 24);
+        burstAt(plant.localToWorld(new THREE.Vector3(0, 0, 0)), 10);
+        sfx("plop");
+        seedAnim = null;
+        clearTimeout(sproutTimer);
+        sproutTimer = setTimeout(() => { if (stage === 0 && planted) goToStage(1); }, 650);
+      }
+    } else if (a.kind === "return") {
+      const u = Math.min(1, a.t / 0.45);
+      seedGroup.position.lerpVectors(a.from, SEED_HOME, 1 - Math.pow(1 - u, 3));
+      if (u >= 1) seedAnim = null;
+    }
+  }
+  if (seedGroup.visible && !seedDrag && !seedAnim) {
+    seedGroup.position.y = SEED_HOME.y + Math.sin(t * 1.8) * 0.045;
+    seedGroup.rotation.y += dt * 0.6;
+    seedGroup.rotation.z = Math.sin(t * 1.3) * 0.08;
+  } else if (seedDrag) {
+    seedGroup.rotation.y += dt * 1.2;
+  }
+  if (targetRing.visible) {
+    const k = 1 + Math.sin(t * 3) * 0.08;
+    targetRing.scale.setScalar(k);
+    targetRing.material.opacity = 0.4 + Math.sin(t * 3) * 0.18;
+  }
+  halo.material.opacity = 0.75 + Math.sin(t * 2.6) * 0.25;
+}
+function updateGrowth(dt) {
+  for (const [g, a] of groupAnim) {
+    a.t += dt;
+    if (a.t < 0) { g.scale.setScalar(0.001); continue; }
+    const u = Math.min(1, a.t / 0.75);
+    g.scale.setScalar(Math.max(0.001, easeOutBack(u)));
+    if (u >= 1) { g.scale.setScalar(1); groupAnim.delete(g); }
+  }
+  if (sproutT >= 0 && sproutGroup.visible) {
+    sproutT += dt;
+    const u = Math.min(1, sproutT / 0.8);
+    const s = Math.max(0.001, easeOutBack(u));
+    sproutGroup.scale.set(s, s * (1 + Math.sin(u * Math.PI) * 0.12), s);
+    if (u >= 1) { sproutGroup.scale.setScalar(1); sproutT = -1; }
+  }
+}
+
+// --- voice commands ---
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, listening = false, wantListen = false;
+let heardTimer = 0;
+function showHeard(text) {
+  const h = $("heard"); h.textContent = "🎤 “" + text + "”"; h.classList.add("show");
+  clearTimeout(heardTimer); heardTimer = setTimeout(() => h.classList.remove("show"), 2400);
+}
+function handleVoice(raw) {
+  const text = String(raw || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  showHeard(String(raw).trim());
+  let cmd = null;
+  if (/\b(regrow|reset)\b/.test(text)) cmd = "regrow";
+  else if (/\b(drop|put in|plant it|put it in|bury)\b/.test(text)) cmd = "drop";
+  else if (/\b(strawberry|strawberries|seed)\b/.test(text) || /^plant$/.test(text)) cmd = "seed";
+  else if (/\b(grow|3 days|three days|next|boom|later)\b/.test(text)) cmd = "grow";
+  else if (/\bwater/.test(text)) cmd = "water";
+  else if (/\bplant\b/.test(text)) cmd = "seed";
+  if (cmd === "regrow") resetCare();
+  else if (cmd === "drop") {
+    if (stage === 0) plantSeed();
+    else if (stage === 4) { goToStage(0); }
+    else toast("The seed is already planted 🌱 Say “grow”!", 2000);
+  }
+  else if (cmd === "grow") {
+    if (stage === 0) { if (!planted) { plantSeed(); } }
+    else growNext();
+  }
+  else if (cmd === "water") { water(3); setStatus("Watering…", "water"); setTimeout(() => { if (!camOn) setStatus("Touch mode"); }, 3000); }
+  else if (cmd === "seed") goToStage(0);
+  else toast("I heard “" + String(raw).trim() + "”. Try “strawberry”, “grow”, or “water”.", 2400);
+  return cmd;
+}
+function setSpeakUI(on) {
+  const b = $("speakBtn");
+  b.classList.toggle("listening", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.textContent = on ? "Listening…" : "🎤 Speak";
+}
+function startVoice() {
+  unlockAudio();
+  if (!SR) { toast("Voice isn't supported in this browser. Try Safari or Chrome — the buttons work everywhere.", 3600); return; }
+  if (!recog) {
+    recog = new SR();
+    recog.lang = "en-US"; recog.continuous = true; recog.interimResults = false; recog.maxAlternatives = 1;
+    recog.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) handleVoice(e.results[i][0].transcript);
+      }
+    };
+    recog.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { wantListen = false; listening = false; setSpeakUI(false); toast("Microphone permission was not granted. You can still use the buttons.", 3400); }
+      else if (e.error === "audio-capture") { wantListen = false; setSpeakUI(false); toast("No microphone found. The buttons still work.", 3000); }
+    };
+    recog.onend = () => {
+      listening = false;
+      if (wantListen) { try { recog.start(); listening = true; } catch (err) { /* restart later */ } }
+      else setSpeakUI(false);
+    };
+  }
+  wantListen = true;
+  try { recog.start(); listening = true; setSpeakUI(true); toast("Listening! Say “strawberry”, “drop it”, “grow”, “water”, or “regrow”.", 3000); }
+  catch (err) { setSpeakUI(true); }
+}
+function stopVoice() {
+  wantListen = false;
+  if (recog) { try { recog.stop(); } catch (e) {} }
+  listening = false; setSpeakUI(false);
+}
+$("speakBtn").addEventListener("click", () => { wantListen ? stopVoice() : startVoice(); });
+
+applyStageVisibility(4, false);
+updateStageUI();
+
 /* ------------------------------------------------------------------ */
 /* Animation loop                                                      */
 /* ------------------------------------------------------------------ */
@@ -1311,11 +1917,16 @@ function animate() {
   trackHands();
   updateFinger(dt);
   updateCare(dt, t);
+  updateSeed(dt, t);
+  updateGrowth(dt);
+  updatePuffs(dt);
 
   // watering state
   if (waterRequest > 0) waterRequest -= dt;
   const wantWater = waterRequest > 0 ? 1 : 0;
   watering += (wantWater - watering) * Math.min(1, dt * 4);
+  if (watering > 0.3 && !wasWatering) { wasWatering = true; sfx("drops"); }
+  else if (watering < 0.1) wasWatering = false;
   if (watering > 0.05) {
     splashTimer += dt * watering;
     while (splashTimer > 0.03) { splashTimer -= 0.035; spawnDrop(); if (Math.random() < 0.35) spawnSpark(); }
@@ -1394,6 +2005,8 @@ window.__demo = {
   water, processHands, analyzeHand, regrow, pickBerry, pruneLeaf, hitTest, screenOf, videoToScreen,
   targets() { return { berries: ripeBerries.map((b, i) => ({ i, ...screenOf(b), visible: b.visible, picked: b.userData.picked })), dry: dryLeaves.map((l, i) => ({ i, ...screenOf(l), visible: l.visible, pruned: l.userData.pruned })) }; },
   ripeBerries, dryLeaves,
+  goToStage, growNext, startFromSeed, plantSeed, handleVoice, seedScreen, sfxLog,
+  get stageInfo() { return { stage, planted, seedVisible: seedGroup.visible, seedPos: seedGroup.position.toArray(), sprout: sproutGroup.visible, foliage: crown.visible, bloom: bloomGroup.visible, fruit: fruitGroup.visible, muted, listening: wantListen, speechSupported: !!SR }; },
   scene, camera, renderer, plantRoot,
 };
 
